@@ -148,6 +148,8 @@ Follow [Cleanup](#cleanup), [Review](#review) and [PR](#pr), with these addition
 - Give the reviewer the rows, the Performance table with its raw timings, the timer resolution and
   the floors, and ask for the comparator classes, claimed ties and regressions against main.
 - Keep a cleanup change only when the result of the bar is unchanged.
+- Remove, with its tests, each added program or dispatch path whose rows' gain does not justify
+  the lines and test nodes it adds (`Benefit` in the ops checklist).
 - Re-read the final HIR with the evidence before `topa pr --reviewed`.
 
 ## Verification

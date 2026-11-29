@@ -47,10 +47,12 @@ The code, the PR and any issue you open are public.
 2. Merge repeated logic.
 3. Move measured numbers, what was tried and unresolved causes out of comments and docstrings
    into the PR comments; a comment beside a chosen value keeps why the value holds.
-4. Delete tests that guard no shipped behavior, and cases whose inputs and assertions another
+4. Cut each added or changed docstring to what the code takes, returns or raises, and why a
+   chosen value holds; delete sentences that restate the code or describe other functions.
+5. Delete tests that guard no shipped behavior, and cases whose inputs and assertions another
    case already covers.
-5. Pass `pre-commit run --all-files`.
-6. Run the [Verification](#verification) on the candidate commit.
+6. Pass `pre-commit run --all-files`.
+7. Run the [Verification](#verification) on the candidate commit.
 
 Exit: the verification passes.
 
@@ -68,7 +70,8 @@ Exit: the verification passes.
    whether the diff meets the requirement and adds nothing it does not ask for, and hotfixes
    (a loosened tolerance or check, a skipped case, test-only logic, a shape branch), and
    bloat (a comment carrying a measured number, what was tried or an unresolved cause, a
-   single-use helper, repeated logic, a case whose inputs and assertions another case covers).
+   docstring sentence that restates the code, a single-use helper, repeated logic, a case
+   whose inputs and assertions another case covers).
 4. Fix each finding you agree with.
 5. Answer each other finding with a test, a measurement or a rule.
 6. Rerun the reviewer on the revised diff. Rerun a review that ends in an error.
@@ -80,9 +83,9 @@ after two reviews ends the round: follow [Ending without a PR](#ending-without-a
 
 1. Have a subagent that has not seen this round review the diff against `tileops_base`
    with the checklists in `{{CHECKLISTS}}`, without your self-review. Ask only for
-   blocking faults and for comment, test or code bloat.
+   blocking faults and for comment, docstring, test or code bloat.
 2. Save its report as `evidence/final-review-<n>.md`, fix each finding as a cleanup change,
-   and run cleanup steps 5-6.
+   and run cleanup steps 6-7.
 
 Exit: a pass with no finding, or the second pass. A blocking fault the second pass still
 finds ends the round: follow [Ending without a PR](#ending-without-a-pr). Write any other
@@ -93,7 +96,7 @@ finding left under `## Final review` in `report.md`.
 1. Rebase onto the newest `{{UPSTREAM}}` main.
 2. Set `tileops_base` in `provenance.json` to the new base.
 3. Title the commit as [PR files](#pr-files) says, with no authorship trailer.
-4. Run cleanup steps 5-6.
+4. Run cleanup steps 6-7.
 5. Run the review on the final diff and evidence.
 6. Before the PR first opens, run the [Final review](#final-review).
 7. Set `candidate_commit` in `provenance.json` to HEAD.

@@ -7,9 +7,9 @@ Apply when the diff touches `src/tileops/_ops/`, `src/tileops/_kernels/`, `src/t
 | Criterion | Pass | Fail |
 | --- | --- | --- |
 | No slower row | When the dispatch or kernel of an existing row changes: the PR gives base and head medians on one GPU, and no head median exceeds the slowest base run; a bug fix may slow a row when its body names each slower row or call, its slowdown and the bug it closes | a row is missing, or a row is slower and the body does not name it, its slowdown and the bug |
-| Benefit | When the title starts with `[Perf]` and no head median beats the fastest base run by more than one timer step: the body reports which calls get faster and by how much, each measured on a manifest workload row, and the gain justifies the added lines, dispatch paths and programs | no call has a measured gain, the gain is too small for the added code, or the gain shows only on shapes no workload row has; ask for a row that shows it |
+| Benefit | When the title starts with `[Perf]`: the body reports which calls get faster and by how much, each measured on a manifest workload row, and the gain on the rows each added program or dispatch path serves justifies the lines and test nodes it adds | no call has a measured gain, an added program or dispatch path adds more lines or test nodes than the gain on its rows justifies, or the gain shows only on shapes no workload row has; ask for a row that shows it, or for the path's removal |
 
-- Under `Benefit`, state in the summary the faster calls, their gain, the added code, and whether the gain justifies the code.
+- Under `Benefit`, state in the summary, for each added program or dispatch path, the rows it serves, their gain, the lines and test nodes it adds, and whether the gain justifies them; a gain on another path does not count.
 - Count a call outside the manifest workload rows toward the gain only when the body reports its measurement.
 
 ## Selection and build

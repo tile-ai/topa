@@ -698,7 +698,7 @@ class RoundTests(unittest.TestCase):
             self.assertEqual("round transition" in text, kind != "general")
             # In state PR a TileFoundry round does not rerun the cleanup and reviews of PR steps 4-6.
             self.assertEqual("skip steps 4-6" in text, kind != "general")
-            self.assertIn("4. Run cleanup steps 5-6.\n5. Run the review", text)
+            self.assertIn("4. Run cleanup steps 6-7.\n5. Run the review", text)
             self.assertEqual("### Op and tests" in text, kind in ("new-op", "extend"))
             self.assertEqual("Add no op." in text, kind in ("perf", "extend"))
             # Only a perf brief carries earlier attempts.
