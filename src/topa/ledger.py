@@ -35,7 +35,7 @@ def _now() -> str:
 def append(event: str, path: Path | None = None, **fields: Any) -> dict[str, Any]:
     path = path or LEDGER
     path.parent.mkdir(parents=True, exist_ok=True)
-    record = {"ts": _now(), "event": event, **fields}
+    record = {"timestamp": _now(), "event": event, **fields}
     line = json.dumps(record, ensure_ascii=False, sort_keys=False) + "\n"
     with path.open("a", encoding="utf-8") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
@@ -70,9 +70,12 @@ def events(path: Path | None = None) -> Iterator[dict[str, Any]]:
     for number, line in enumerate(lines, 1):
         if line.strip():
             try:
-                yield json.loads(line)
+                record = json.loads(line)
             except json.JSONDecodeError as error:
                 raise SystemExit(f"{path}:{number}: not JSON: {error}") from error
+            if "timestamp" not in record:
+                raise SystemExit(f"{path}:{number}: the event has no `timestamp`")
+            yield record
 
 
 def rounds(path: Path | None = None) -> dict[str, dict[str, Any]]:
@@ -84,13 +87,13 @@ def rounds(path: Path | None = None) -> dict[str, dict[str, Any]]:
             continue
         view = folded.setdefault(name, {"round": name, "state": "planned", "history": []})
         view["history"].append(record["event"])
-        view["updated"] = record["ts"]
+        view["updated"] = record["timestamp"]
         view["state"] = STATES.get(record["event"], view["state"])
         if record["event"] == "transition":
             view["phase"] = record["to"]
             continue
         for key, value in record.items():
-            if key not in {"ts", "event", "text"}:
+            if key not in {"timestamp", "event", "text"}:
                 view[key] = value
     return folded
 

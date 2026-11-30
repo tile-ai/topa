@@ -53,7 +53,7 @@ def _foundry(round_dir: Path, provenance: dict[str, Any]) -> list[dict[str, Any]
         if not isinstance(record, dict) or not report.is_file():
             continue
         case_id = str(record.get("workload") or "").partition(" ")[2]
-        found.append({"timestamp": _local(report.stat().st_mtime), "t": "foundry", "kind": kind,
+        found.append({"timestamp": _local(report.stat().st_mtime), "type": "foundry", "kind": kind,
                       "case_id": case_id or None, "command": record.get("command"),
                       **_roofline(report), "timestamp_source": "report-file"})
     return found
@@ -78,9 +78,9 @@ def _session(transcripts: Path) -> tuple[list[dict[str, Any]], int | None]:
             ts = _instant(record["timestamp"]).astimezone().isoformat(timespec="seconds")
             for block in message.get("content") or []:
                 if block.get("type") == "thinking":
-                    entries.append({"timestamp": ts, "t": "think", "text": block.get("thinking", "")})
+                    entries.append({"timestamp": ts, "type": "think", "text": block.get("thinking", "")})
                 elif block.get("type") == "tool_use":
-                    entries.append({"timestamp": ts, "t": "tool", "name": block.get("name"),
+                    entries.append({"timestamp": ts, "type": "tool", "name": block.get("name"),
                                     "arg": json.dumps(block.get("input"), ensure_ascii=False)})
     return entries, tokens if seen else None
 
@@ -99,12 +99,12 @@ def export(round_dir: Path, view: dict[str, Any], transcripts: Path) -> dict[str
         if record.get("round") != slug:
             continue
         if record["event"] == "create" and record.get("phase"):
-            entries.append({"timestamp": record["ts"], "t": "phase", "to": record["phase"], "reason": None})
+            entries.append({"timestamp": record["timestamp"], "type": "phase", "to": record["phase"], "reason": None})
         elif record["event"] == "transition":
-            entries.append({"timestamp": record["ts"], "t": "phase", "to": record["to"], "reason": record.get("reason")})
+            entries.append({"timestamp": record["timestamp"], "type": "phase", "to": record["to"], "reason": record.get("reason")})
     entries += _foundry(round_dir, provenance)
     found = measure.records(round_dir)
-    entries += [{"timestamp": r["timestamp"], "t": "measure", "title": r["title"], "commit": r["commit"], "base": r["base"],
+    entries += [{"timestamp": r["timestamp"], "type": "measure", "title": r["title"], "commit": r["commit"], "base": r["base"],
                  "busy_card": r["busy_card"], "hbm_bandwidth": r["hbm_bandwidth"],
                  "cases": [{k: v for k, v in case.items() if k != "op"} for case in r["cases"]]} for r in found]
     session, tokens = _session(transcripts)
@@ -136,10 +136,10 @@ def publish(full: dict[str, Any]) -> dict[str, Any]:
     tokens = trace.pop("tokens")
     return schema.checked(schema.PublishedTrace, {
         **trace,
-        "activity": {"think_n": sum(e["t"] == "think" for e in entries),
-                     "tool_n": sum(e["t"] == "tool" for e in entries), "tokens": tokens},
+        "activity": {"think_n": sum(e["type"] == "think" for e in entries),
+                     "tool_n": sum(e["type"] == "tool" for e in entries), "tokens": tokens},
         "entries": [{k: v for k, v in e.items() if k not in ("reason", "command")}
-                    for e in entries if e["t"] in PUBLISHED],
+                    for e in entries if e["type"] in PUBLISHED],
     })
 
 

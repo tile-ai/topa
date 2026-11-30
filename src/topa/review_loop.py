@@ -126,7 +126,7 @@ def _write(path: Path, value: Any) -> None:
 
 def _log(round_dir: Path, event: str, **fields: Any) -> None:
     with (round_dir / "events.jsonl").open("a") as handle:
-        handle.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": event, **fields}) + "\n")
+        handle.write(json.dumps({"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": event, **fields}) + "\n")
 
 
 @contextlib.contextmanager

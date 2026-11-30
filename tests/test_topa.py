@@ -902,6 +902,11 @@ class RoundTests(unittest.TestCase):
             for event, fields in (("create", {"pane": "w1:p1"}), ("start", {}), ("say", {"text": "hi"})):
                 ledger.append(event, path, round="x-r1", **fields)
             view = ledger.rounds(path)["x-r1"]
+            # An event from before the time was named `timestamp` refuses: there is no read of the old form.
+            with path.open("a") as handle:
+                handle.write('{"ts": "2026-01-01T00:00:00+00:00", "event": "start", "round": "x-r1"}\n')
+            with self.assertRaisesRegex(SystemExit, "ledger.jsonl:4: the event has no `timestamp`"):
+                ledger.rounds(path)
         self.assertEqual((view["state"], view["pane"], "text" in view), ("running", "w1:p1", False))
 
 
@@ -1466,7 +1471,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual([full[k] for k in ("schema", "item", "op", "source", "method", "gpu", "base", "tokens")],
                          [2, "AFwdOp", "AFwdOp", {"kind": "wiki", "ref": PAGE_URL}, "foundry", "NVIDIA H200", "c" * 40, 5])
         self.assertFalse({"refs", "ops"} & set(full))
-        kinds = [e["t"] for e in full["entries"]]
+        kinds = [e["type"] for e in full["entries"]]
         self.assertEqual(kinds[0], "measure")
         self.assertEqual(kinds[-1], "measure")
         self.assertEqual(Counter(kinds), Counter({"phase": 2, "foundry": 2, "measure": 2, "think": 2, "tool": 2}))
@@ -1474,7 +1479,7 @@ class RecordTests(unittest.TestCase):
         first = full["entries"][0]
         self.assertEqual((first["base"], first["hbm_bandwidth"], first["title"]), (True, 4.8e9, "one vector per thread"))
         self.assertEqual(first["cases"], [{k: v for k, v in CASE.items() if k != "op"}])
-        floor = next(e for e in full["entries"] if e["t"] == "foundry" and e["kind"] == "floor")
+        floor = next(e for e in full["entries"] if e["type"] == "foundry" and e["kind"] == "floor")
         self.assertEqual((floor["case_id"], floor["ideal_ns"], floor["bound_by"], floor["timestamp_source"]),
                          ("llama-float16", 44035, "memory", "report-file"))
         self.assertIn({"ideal_ns": 7, "bound_by": "compute"},
@@ -1501,9 +1506,9 @@ class RecordTests(unittest.TestCase):
     def test_publishing_drops_the_session_and_the_agent_s_reasons_and_commands(self) -> None:
         full = self.export()
         published = trace.publish(full)
-        self.assertEqual({e["t"] for e in published["entries"]}, {"phase", "foundry", "measure"})
+        self.assertEqual({e["type"] for e in published["entries"]}, {"phase", "foundry", "measure"})
         self.assertFalse(any({"command", "reason"} & set(e) for e in published["entries"]))
-        self.assertEqual({e["title"] for e in published["entries"] if e["t"] == "measure"}, {"one vector per thread"})
+        self.assertEqual({e["title"] for e in published["entries"] if e["type"] == "measure"}, {"one vector per thread"})
         self.assertEqual(published["activity"], {"think_n": 2, "tool_n": 2, "tokens": 5})
         self.assertNotIn("tokens", published)
         self.assertEqual({k: published[k] for k in ("schema", "round", "item", "op", "pr")},

@@ -90,7 +90,7 @@ class Measurement(Record):
 # A published entry is the entry without what stays on the machine, so the full form extends it.
 class PublishedPhase(Record):
     timestamp: Timestamp
-    t: Literal["phase"]
+    type: Literal["phase"]
     to: str
 
 
@@ -102,7 +102,7 @@ class PublishedFoundry(Record):
     """A TileFoundry analysis: the reference check, or the floor of one case."""
 
     timestamp: Timestamp
-    t: Literal["foundry"]
+    type: Literal["foundry"]
     kind: Literal["reference", "floor"]
     case_id: str | None
     ideal_ns: float | None
@@ -118,7 +118,7 @@ class Measure(Record):
     """A measurement in a trace; the DRAM floor of a case is its `bytes` over `hbm_bandwidth`."""
 
     timestamp: Timestamp
-    t: Literal["measure"]
+    type: Literal["measure"]
     title: Title
     commit: str
     base: bool
@@ -129,13 +129,13 @@ class Measure(Record):
 
 class Think(Record):
     timestamp: Timestamp
-    t: Literal["think"]
+    type: Literal["think"]
     text: str
 
 
 class Tool(Record):
     timestamp: Timestamp
-    t: Literal["tool"]
+    type: Literal["tool"]
     name: str | None
     arg: str
 
@@ -177,14 +177,14 @@ class Trace(_Head):
     """A round's full trace: every entry in time order, the agent's session included."""
 
     tokens: int | None
-    entries: list[Annotated[Phase | Foundry | Measure | Think | Tool, Field(discriminator="t")]]
+    entries: list[Annotated[Phase | Foundry | Measure | Think | Tool, Field(discriminator="type")]]
 
 
 class PublishedTrace(_Head):
     """What leaves the machine: no session, and none of the agent's text except a measurement's title."""
 
     activity: Activity
-    entries: list[Annotated[PublishedPhase | PublishedFoundry | Measure, Field(discriminator="t")]]
+    entries: list[Annotated[PublishedPhase | PublishedFoundry | Measure, Field(discriminator="type")]]
 
 
 # Only the published trace leaves the machine, so only it has a schema file; the classes check the rest.

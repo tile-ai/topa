@@ -180,9 +180,9 @@
           "title": "Timestamp",
           "type": "string"
         },
-        "t": {
+        "type": {
           "const": "measure",
-          "title": "T",
+          "title": "Type",
           "type": "string"
         },
         "title": {
@@ -216,7 +216,7 @@
       },
       "required": [
         "timestamp",
-        "t",
+        "type",
         "title",
         "commit",
         "base",
@@ -236,9 +236,9 @@
           "title": "Timestamp",
           "type": "string"
         },
-        "t": {
+        "type": {
           "const": "foundry",
-          "title": "T",
+          "title": "Type",
           "type": "string"
         },
         "kind": {
@@ -290,7 +290,7 @@
       },
       "required": [
         "timestamp",
-        "t",
+        "type",
         "kind",
         "case_id",
         "ideal_ns",
@@ -308,9 +308,9 @@
           "title": "Timestamp",
           "type": "string"
         },
-        "t": {
+        "type": {
           "const": "phase",
-          "title": "T",
+          "title": "Type",
           "type": "string"
         },
         "to": {
@@ -320,7 +320,7 @@
       },
       "required": [
         "timestamp",
-        "t",
+        "type",
         "to"
       ],
       "title": "PublishedPhase",
@@ -459,7 +459,7 @@
             "measure": "#/$defs/Measure",
             "phase": "#/$defs/PublishedPhase"
           },
-          "propertyName": "t"
+          "propertyName": "type"
         },
         "oneOf": [
           {
