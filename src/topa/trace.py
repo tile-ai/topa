@@ -53,9 +53,9 @@ def _foundry(round_dir: Path, provenance: dict[str, Any]) -> list[dict[str, Any]
         if not isinstance(record, dict) or not report.is_file():
             continue
         case_id = str(record.get("workload") or "").partition(" ")[2]
-        found.append({"ts": _local(report.stat().st_mtime), "t": "foundry", "kind": kind,
+        found.append({"timestamp": _local(report.stat().st_mtime), "t": "foundry", "kind": kind,
                       "case_id": case_id or None, "command": record.get("command"),
-                      **_roofline(report), "ts_source": "report-file"})
+                      **_roofline(report), "timestamp_source": "report-file"})
     return found
 
 
@@ -78,9 +78,9 @@ def _session(transcripts: Path) -> tuple[list[dict[str, Any]], int | None]:
             ts = _instant(record["timestamp"]).astimezone().isoformat(timespec="seconds")
             for block in message.get("content") or []:
                 if block.get("type") == "thinking":
-                    entries.append({"ts": ts, "t": "think", "text": block.get("thinking", "")})
+                    entries.append({"timestamp": ts, "t": "think", "text": block.get("thinking", "")})
                 elif block.get("type") == "tool_use":
-                    entries.append({"ts": ts, "t": "tool", "name": block.get("name"),
+                    entries.append({"timestamp": ts, "t": "tool", "name": block.get("name"),
                                     "arg": json.dumps(block.get("input"), ensure_ascii=False)})
     return entries, tokens if seen else None
 
@@ -99,17 +99,17 @@ def export(round_dir: Path, view: dict[str, Any], transcripts: Path) -> dict[str
         if record.get("round") != slug:
             continue
         if record["event"] == "create" and record.get("phase"):
-            entries.append({"ts": record["ts"], "t": "phase", "to": record["phase"], "reason": None})
+            entries.append({"timestamp": record["ts"], "t": "phase", "to": record["phase"], "reason": None})
         elif record["event"] == "transition":
-            entries.append({"ts": record["ts"], "t": "phase", "to": record["to"], "reason": record.get("reason")})
+            entries.append({"timestamp": record["ts"], "t": "phase", "to": record["to"], "reason": record.get("reason")})
     entries += _foundry(round_dir, provenance)
     found = measure.records(round_dir)
-    entries += [{"ts": r["ts"], "t": "measure", "title": r["title"], "commit": r["commit"], "base": r["base"],
+    entries += [{"timestamp": r["timestamp"], "t": "measure", "title": r["title"], "commit": r["commit"], "base": r["base"],
                  "busy_card": r["busy_card"], "hbm_bandwidth": r["hbm_bandwidth"],
                  "cases": [{k: v for k, v in case.items() if k != "op"} for case in r["cases"]]} for r in found]
     session, tokens = _session(transcripts)
     entries += session
-    entries.sort(key=lambda entry: _instant(entry["ts"]))
+    entries.sort(key=lambda entry: _instant(entry["timestamp"]))
     start = next((r for r in found if r["base"]), None)
     issue, wiki = meta.get("issue"), meta.get("wiki")
     return schema.checked(schema.Trace, {

@@ -26,9 +26,9 @@
 - `src/topa/kit/stage.py` runs in the agent image, once per image and dependency list. It stages, for offline
   install, the wheels TileFoundry needs beyond the runner and the build backends of
   TileFoundry and TileOPs.
-- `src/topa/schema.py` defines the formats of a measurement record and of a trace; topa writes both only
-  through it. `src/topa/schemas/` holds the same formats as JSON Schema for readers outside topa;
-  `python -m topa.schema` rewrites the files after a change.
+- `src/topa/schema.py` defines the formats of a measurement record and of a trace; topa reads and writes
+  them only through it. `src/topa/schemas/` holds the published trace's format as JSON Schema for a reader
+  outside topa; `python -m topa.schema` writes the file from the classes after a change.
 - `src/topa/gate.py` is the evidence gate that runs before a PR. Its checks also guard the
   edges of the state graph in `src/topa/states.py`.
 - `src/topa/wiki.py` reads the Perf Tracker page that `scripts/perf_tracker.py` in

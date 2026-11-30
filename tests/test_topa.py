@@ -190,7 +190,7 @@ class GateTests(unittest.TestCase):
         cases = [{"op": name.split(" ")[0], "case_id": name.split(" ", 1)[1], "status": "measured", "us": 1.0,
                  "timing": "cupti", "l2_flush": "f", "bytes": 1, "comparators": {}} for name in names]
         (self.round / measure.RECORDS).write_text(json.dumps({
-            "ts": "2026-11-22T00:00:00+00:00", "title": "t", "commit": "c" * 40, "base": False, "xml": "x",
+            "timestamp": "2026-11-22T00:00:00+00:00", "title": "t", "commit": "c" * 40, "base": False, "xml": "x",
             "gpu": None, "busy_card": False, "target": "t", "hbm_bandwidth": BANDWIDTH / floor, "cases": cases}) + "\n")
 
     def write_provenance(self) -> None:
@@ -1455,7 +1455,7 @@ class RecordTests(unittest.TestCase):
 
     @staticmethod
     def record(base: bool, ts: str, cases: str = "cases") -> dict:
-        return {"ts": ts, "title": "one vector per thread", "commit": "c" * 40, "base": base, "xml": "x",
+        return {"timestamp": ts, "title": "one vector per thread", "commit": "c" * 40, "base": base, "xml": "x",
                 "gpu": "NVIDIA H200", "busy_card": False, "target": "t", "hbm_bandwidth": 4.8e9, cases: [CASE]}
 
     def export(self) -> dict:
@@ -1475,7 +1475,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual((first["base"], first["hbm_bandwidth"], first["title"]), (True, 4.8e9, "one vector per thread"))
         self.assertEqual(first["cases"], [{k: v for k, v in CASE.items() if k != "op"}])
         floor = next(e for e in full["entries"] if e["t"] == "foundry" and e["kind"] == "floor")
-        self.assertEqual((floor["case_id"], floor["ideal_ns"], floor["bound_by"], floor["ts_source"]),
+        self.assertEqual((floor["case_id"], floor["ideal_ns"], floor["bound_by"], floor["timestamp_source"]),
                          ("llama-float16", 44035, "memory", "report-file"))
         self.assertIn({"ideal_ns": 7, "bound_by": "compute"},
                       [{k: e[k] for k in ("ideal_ns", "bound_by")} for e in full["entries"] if e.get("kind") == "reference"])
@@ -1527,7 +1527,7 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(schema.checked(schema.Measurement, record), record)
         for why, bad in {
             "title": {**record, "title": ""},
-            "ts": {**record, "ts": "2100-01-01T00:00:00"},
+            "timestamp": {**record, "timestamp": "2100-01-01T00:00:00"},
             "rows": {**record, "rows": []},
             "cases.0: .*a measured case has `us`": {**record, "cases": [{**CASE, "us": None}]},
             "cases.0.status": {**record, "cases": [{**CASE, "status": "fast"}]},

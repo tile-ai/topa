@@ -1,9 +1,9 @@
 """The formats of a round's records: a measurement of `topa round measure`, and the trace of `topa round trace`.
 
 These classes are the definition. topa writes a record only through them, so a record that does
-not fit its format is refused before it reaches a file. `schemas/*.json` hold the same formats as
-JSON Schema, for a reader outside topa such as the perf dashboard: `python -m topa.schema`
-rewrites them, and a test holds them equal to the classes.
+not fit its format is refused before it reaches a file. `schemas/` holds the published trace's
+format as JSON Schema, for a reader outside topa such as the perf dashboard: `python -m topa.schema`
+writes it from the classes, and a test holds the two equal.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ class OpCase(Case):
 class Measurement(Record):
     """One line of `measures.jsonl`: what one `topa round measure` timed."""
 
-    ts: Timestamp
+    timestamp: Timestamp
     title: Title
     commit: str
     base: bool
@@ -87,30 +87,37 @@ class Measurement(Record):
     cases: list[OpCase]
 
 
-class Phase(Record):
-    ts: Timestamp
+# A published entry is the entry without what stays on the machine, so the full form extends it.
+class PublishedPhase(Record):
+    timestamp: Timestamp
     t: Literal["phase"]
     to: str
+
+
+class Phase(PublishedPhase):
     reason: str | None
 
 
-class Foundry(Record):
+class PublishedFoundry(Record):
     """A TileFoundry analysis: the reference check, or the floor of one case."""
 
-    ts: Timestamp
+    timestamp: Timestamp
     t: Literal["foundry"]
     kind: Literal["reference", "floor"]
     case_id: str | None
-    command: str | None
     ideal_ns: float | None
     bound_by: str | None
-    ts_source: Literal["report-file"]
+    timestamp_source: Literal["report-file"]
+
+
+class Foundry(PublishedFoundry):
+    command: str | None
 
 
 class Measure(Record):
     """A measurement in a trace; the DRAM floor of a case is its `bytes` over `hbm_bandwidth`."""
 
-    ts: Timestamp
+    timestamp: Timestamp
     t: Literal["measure"]
     title: Title
     commit: str
@@ -121,32 +128,16 @@ class Measure(Record):
 
 
 class Think(Record):
-    ts: Timestamp
+    timestamp: Timestamp
     t: Literal["think"]
     text: str
 
 
 class Tool(Record):
-    ts: Timestamp
+    timestamp: Timestamp
     t: Literal["tool"]
     name: str | None
     arg: str
-
-
-class PublishedPhase(Record):
-    ts: Timestamp
-    t: Literal["phase"]
-    to: str
-
-
-class PublishedFoundry(Record):
-    ts: Timestamp
-    t: Literal["foundry"]
-    kind: Literal["reference", "floor"]
-    case_id: str | None
-    ideal_ns: float | None
-    bound_by: str | None
-    ts_source: Literal["report-file"]
 
 
 class Source(Record):
@@ -196,11 +187,8 @@ class PublishedTrace(_Head):
     entries: list[Annotated[PublishedPhase | PublishedFoundry | Measure, Field(discriminator="t")]]
 
 
-FILES: dict[str, type[Record]] = {
-    "measurement.schema.json": Measurement,
-    f"trace.v{TRACE}.schema.json": Trace,
-    f"published-trace.v{TRACE}.schema.json": PublishedTrace,
-}
+# Only the published trace leaves the machine, so only it has a schema file; the classes check the rest.
+FILES: dict[str, type[Record]] = {f"published-trace.v{TRACE}.schema.json": PublishedTrace}
 
 
 def checked(form: type[Record], value: Any) -> dict[str, Any]:

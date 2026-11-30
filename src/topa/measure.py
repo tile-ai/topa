@@ -189,7 +189,7 @@ def run(meta: dict[str, Any], round_dir: Path, ops: set[str], title: str, target
     if absent:
         raise SystemExit(f"{xml} has no case {', '.join(absent)}; check `bench` and the cases' names")
     record = schema.checked(schema.Measurement, {
-        "ts": datetime.datetime.now(datetime.timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).astimezone().isoformat(timespec="seconds"),
         "title": " ".join(title.split()), "commit": commit, "base": base,
         "xml": str(xml.relative_to(round_dir)), "gpu": output[-1] if output else None,
         "busy_card": busy.exists(), "target": target, "hbm_bandwidth": bandwidth, "cases": cases})

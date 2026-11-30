@@ -175,9 +175,9 @@
       "additionalProperties": false,
       "description": "A measurement in a trace; the DRAM floor of a case is its `bytes` over `hbm_bandwidth`.",
       "properties": {
-        "ts": {
+        "timestamp": {
           "format": "date-time",
-          "title": "Ts",
+          "title": "Timestamp",
           "type": "string"
         },
         "t": {
@@ -215,7 +215,7 @@
         }
       },
       "required": [
-        "ts",
+        "timestamp",
         "t",
         "title",
         "commit",
@@ -229,10 +229,11 @@
     },
     "PublishedFoundry": {
       "additionalProperties": false,
+      "description": "A TileFoundry analysis: the reference check, or the floor of one case.",
       "properties": {
-        "ts": {
+        "timestamp": {
           "format": "date-time",
-          "title": "Ts",
+          "title": "Timestamp",
           "type": "string"
         },
         "t": {
@@ -281,20 +282,20 @@
           ],
           "title": "Bound By"
         },
-        "ts_source": {
+        "timestamp_source": {
           "const": "report-file",
-          "title": "Ts Source",
+          "title": "Timestamp Source",
           "type": "string"
         }
       },
       "required": [
-        "ts",
+        "timestamp",
         "t",
         "kind",
         "case_id",
         "ideal_ns",
         "bound_by",
-        "ts_source"
+        "timestamp_source"
       ],
       "title": "PublishedFoundry",
       "type": "object"
@@ -302,9 +303,9 @@
     "PublishedPhase": {
       "additionalProperties": false,
       "properties": {
-        "ts": {
+        "timestamp": {
           "format": "date-time",
-          "title": "Ts",
+          "title": "Timestamp",
           "type": "string"
         },
         "t": {
@@ -318,7 +319,7 @@
         }
       },
       "required": [
-        "ts",
+        "timestamp",
         "t",
         "to"
       ],
