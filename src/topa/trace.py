@@ -32,15 +32,16 @@ def _instant(ts: str) -> datetime.datetime:
 
 
 def _roofline(report: Path) -> dict[str, Any]:
-    """`ideal_ns` and `bound_by` of a TileFoundry analysis report, in its JSON or text form."""
+    """The ideal time, in microseconds, and `bound_by` of a TileFoundry analysis report, in its JSON or text form."""
     text = report.read_text(encoding="utf-8", errors="replace")
     try:
         functions = json.loads(text).get("functions", [])
         found = functions[0]["function_records"]["roofline"] if functions else {}
-        return {"ideal_ns": found.get("ideal_ns"), "bound_by": found.get("bound_by")}
+        ideal, bound = found.get("ideal_ns"), found.get("bound_by")
     except (ValueError, AttributeError, KeyError, IndexError, TypeError):
         match = ROOFLINE.search(text)
-        return {"ideal_ns": int(match[1]), "bound_by": match[2]} if match else {"ideal_ns": None, "bound_by": None}
+        ideal, bound = (int(match[1]), match[2]) if match else (None, None)
+    return {"ideal_us": None if ideal is None else ideal / 1000, "bound_by": bound}
 
 
 def _foundry(round_dir: Path, provenance: dict[str, Any]) -> list[dict[str, Any]]:
@@ -54,8 +55,7 @@ def _foundry(round_dir: Path, provenance: dict[str, Any]) -> list[dict[str, Any]
             continue
         case_id = str(record.get("workload") or "").partition(" ")[2]
         found.append({"timestamp": _local(report.stat().st_mtime), "type": "foundry", "kind": kind,
-                      "case_id": case_id or None, "command": record.get("command"),
-                      **_roofline(report), "timestamp_source": "report-file"})
+                      "case_id": case_id or None, "command": record.get("command"), **_roofline(report)})
     return found
 
 
@@ -105,8 +105,7 @@ def export(round_dir: Path, view: dict[str, Any], transcripts: Path) -> dict[str
     entries += _foundry(round_dir, provenance)
     found = measure.records(round_dir)
     entries += [{"timestamp": r["timestamp"], "type": "measure", "title": r["title"], "commit": r["commit"], "base": r["base"],
-                 "busy_card": r["busy_card"], "hbm_bandwidth": r["hbm_bandwidth"],
-                 "cases": [{k: v for k, v in case.items() if k != "op"} for case in r["cases"]]} for r in found]
+                 "busy_card": r["busy_card"], "cases": [{k: v for k, v in case.items() if k != "op"} for case in r["cases"]]} for r in found]
     session, tokens = _session(transcripts)
     entries += session
     entries.sort(key=lambda entry: _instant(entry["timestamp"]))
@@ -119,7 +118,7 @@ def export(round_dir: Path, view: dict[str, Any], transcripts: Path) -> dict[str
         "method": "foundry" if meta.get("kind") in FOUNDRY_KINDS else meta.get("kind"),
         "model": meta.get("model"), "effort": meta.get("effort"),
         "gpu": next((r["gpu"] for r in reversed(found) if r.get("gpu")), None),
-        "base": (start or {}).get("commit") or meta.get("tileops_base"), "pr": view.get("pr"),
+        "base_commit": (start or {}).get("commit") or meta.get("tileops_base"), "pr": view.get("pr"),
         "tokens": tokens, "entries": entries,
     })
 
@@ -136,8 +135,8 @@ def publish(full: dict[str, Any]) -> dict[str, Any]:
     tokens = trace.pop("tokens")
     return schema.checked(schema.PublishedTrace, {
         **trace,
-        "activity": {"think_n": sum(e["type"] == "think" for e in entries),
-                     "tool_n": sum(e["type"] == "tool" for e in entries), "tokens": tokens},
+        "activity": {"think_count": sum(e["type"] == "think" for e in entries),
+                     "tool_count": sum(e["type"] == "tool" for e in entries), "tokens": tokens},
         "entries": [{k: v for k, v in e.items() if k not in ("reason", "command")}
                     for e in entries if e["type"] in PUBLISHED],
     })

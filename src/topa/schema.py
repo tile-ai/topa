@@ -41,7 +41,7 @@ class Record(BaseModel):
 class Comparator(Record):
     """Another implementation's time on a case, taken in the same benchmark run."""
 
-    us: float
+    time_us: float
     timing: str | None
     l2_flush: str | None
     no_ratio: bool
@@ -49,20 +49,24 @@ class Comparator(Record):
 
 
 class Case(Record):
-    """One benchmark case in one measurement; only a measured case has a time."""
+    """One benchmark case in one measurement; only a measured case has a time.
+
+    Every time is in microseconds. The DRAM floor is the least time the case's memory traffic takes
+    on the measured hardware: the bytes the benchmark counts, over the hardware's HBM bandwidth.
+    """
 
     case_id: str
     status: Literal["measured", "failed", "unavailable", "skipped"]
-    us: float | None
+    time_us: float | None
     timing: str | None
     l2_flush: str | None
-    bytes: int | None
+    dram_floor_us: float | None
     comparators: dict[str, Comparator]
 
     @model_validator(mode="after")
     def _timed_when_measured(self) -> Case:
-        if (self.status == "measured") != (self.us is not None):
-            raise ValueError("a measured case has `us`, and no other case has")
+        if (self.status == "measured") != (self.time_us is not None):
+            raise ValueError("a measured case has `time_us`, and no other case has")
         return self
 
 
@@ -83,7 +87,6 @@ class Measurement(Record):
     gpu: str | None
     busy_card: bool
     target: str | None
-    hbm_bandwidth: float
     cases: list[OpCase]
 
 
@@ -99,15 +102,17 @@ class Phase(PublishedPhase):
 
 
 class PublishedFoundry(Record):
-    """A TileFoundry analysis: the reference check, or the floor of one case."""
+    """A TileFoundry analysis: the reference check, or the floor of one case.
+
+    Its timestamp is when its report file was last written, since an analysis is not an event of the ledger.
+    """
 
     timestamp: Timestamp
     type: Literal["foundry"]
     kind: Literal["reference", "floor"]
     case_id: str | None
-    ideal_ns: float | None
+    ideal_us: float | None
     bound_by: str | None
-    timestamp_source: Literal["report-file"]
 
 
 class Foundry(PublishedFoundry):
@@ -115,7 +120,7 @@ class Foundry(PublishedFoundry):
 
 
 class Measure(Record):
-    """A measurement in a trace; the DRAM floor of a case is its `bytes` over `hbm_bandwidth`."""
+    """A measurement in a trace; `base` says that it timed the round's base commit."""
 
     timestamp: Timestamp
     type: Literal["measure"]
@@ -123,7 +128,6 @@ class Measure(Record):
     commit: str
     base: bool
     busy_card: bool
-    hbm_bandwidth: float
     cases: list[Case]
 
 
@@ -150,8 +154,8 @@ class Source(Record):
 class Activity(Record):
     """What a published trace leaves out, counted."""
 
-    think_n: int
-    tool_n: int
+    think_count: int
+    tool_count: int
     tokens: int | None
 
 
@@ -169,7 +173,7 @@ class _Head(Record):
     model: str | None
     effort: str | None
     gpu: str | None
-    base: str | None
+    base_commit: str | None
     pr: str | None
 
 

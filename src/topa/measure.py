@@ -6,8 +6,8 @@ round, on a snapshot of one commit, and appends what the TileOPs benchmark XML s
 `<Op> <case_id>`: the op the node serves and the parametrized part of its test name, which TileOPs
 defines as the case id.
 
-Each record holds the HBM bandwidth of the TileFoundry device the `target` setting named when it
-was taken. A case's DRAM floor is its first measured `tileops_bytes` over the bandwidth of that record.
+A measured case holds its DRAM floor: its `tileops_bytes` over the HBM bandwidth of the TileFoundry
+device the `target` setting names. The round's floor of a case is the floor of its first measurement.
 """
 
 from __future__ import annotations
@@ -49,9 +49,10 @@ def _number(value: str | None) -> float | None:
 
 
 
-def read_xml(path: Path, nodes: dict[str, str]) -> list[dict[str, Any]]:
+def read_xml(path: Path, nodes: dict[str, str], bandwidth: float) -> list[dict[str, Any]]:
     """The cases of the benchmark XML *path* that the nodes of *nodes*, node to op, ran; a node names a
-    test function or one parametrized test.
+    test function or one parametrized test. *bandwidth*, in bytes per second, turns a case's byte count
+    into its DRAM floor.
 
     A case's status is `measured`, `failed`, `unavailable` (the op refuses the case) or `skipped`.
     The op the XML names must be the op the node serves.
@@ -78,15 +79,15 @@ def read_xml(path: Path, nodes: dict[str, str]) -> list[dict[str, Any]]:
         for key, value in props.items():
             tag = key.removesuffix("_device_busy_ms")
             if key.endswith("_device_busy_ms") and tag not in NOT_COMPARATORS and _number(value):
-                comparators[tag] = {"us": _us(value), "timing": props.get(f"{tag}_timing"),
+                comparators[tag] = {"time_us": _us(value), "timing": props.get(f"{tag}_timing"),
                                     "l2_flush": props.get(f"{tag}_l2_flush"),
                                     "no_ratio": props.get(f"{tag}_no_ratio") == "True",
                                     "unverified": props.get(f"{tag}_unverified") or None}
         bytes_ = _number(props.get("tileops_bytes"))
         cases.append({"op": op, "case_id": test.partition("[")[2].removesuffix("]") or test, "status": status,
-                      "us": _us(props["tileops_device_busy_ms"]) if status == "measured" else None,
+                      "time_us": _us(props["tileops_device_busy_ms"]) if status == "measured" else None,
                       "timing": props.get("tileops_timing"), "l2_flush": props.get("tileops_l2_flush"),
-                      "bytes": int(bytes_) if bytes_ else None, "comparators": comparators})
+                      "dram_floor_us": bytes_ / bandwidth * 1e6 if bytes_ else None, "comparators": comparators})
     return cases
 
 
@@ -107,13 +108,13 @@ def records(round_dir: Path) -> list[dict[str, Any]]:
 
 
 def floors(found: list[dict[str, Any]]) -> dict[str, float]:
-    """Each case's DRAM floor in microseconds, from its first measured byte count."""
+    """Each case's DRAM floor in microseconds, from its first measurement that has one."""
     result: dict[str, float] = {}
     for record in found:
         for case in record["cases"]:
             key = name(case["op"], case["case_id"])
-            if key not in result and case["status"] == "measured" and case.get("bytes"):
-                result[key] = case["bytes"] / record["hbm_bandwidth"] * 1e6
+            if key not in result and case["status"] == "measured" and case["dram_floor_us"]:
+                result[key] = case["dram_floor_us"]
     return result
 
 
@@ -182,7 +183,7 @@ def run(meta: dict[str, Any], round_dir: Path, ops: set[str], title: str, target
     output = sh.run(["ssh", "-T", meta["alias"], command], check=False).splitlines()
     if not xml.is_file():
         raise SystemExit(f"the benchmark wrote no {xml}:\n" + "\n".join(output[-20:]))
-    cases = read_xml(xml, nodes)
+    cases = read_xml(xml, nodes, bandwidth)
     if not cases:
         raise SystemExit(f"{xml} holds no testcase of the `bench` nodes")
     absent = sorted(set(workloads) - {name(case["op"], case["case_id"]) for case in cases})
@@ -192,7 +193,7 @@ def run(meta: dict[str, Any], round_dir: Path, ops: set[str], title: str, target
         "timestamp": datetime.datetime.now(datetime.timezone.utc).astimezone().isoformat(timespec="seconds"),
         "title": " ".join(title.split()), "commit": commit, "base": base,
         "xml": str(xml.relative_to(round_dir)), "gpu": output[-1] if output else None,
-        "busy_card": busy.exists(), "target": target, "hbm_bandwidth": bandwidth, "cases": cases})
+        "busy_card": busy.exists(), "target": target, "cases": cases})
     with (round_dir / RECORDS).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record) + "\n")
     return record
@@ -205,7 +206,7 @@ def render(record: dict[str, Any], floor: dict[str, float]) -> str:
              "| Workload | status | TileOps (us) | DRAM floor (us) |", "| --- | --- | ---: | ---: |"]
     for case in record["cases"]:
         key = name(case["op"], case["case_id"])
-        us = f"{case['us']:.3f}" if case["us"] else ""
+        us = f"{case['time_us']:.3f}" if case["time_us"] else ""
         least = floor_text(floor[key]) if key in floor else ""
         lines.append(f"| `{key}` | {case['status']} | {us} | {least} |")
     return "\n".join(lines)

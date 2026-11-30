@@ -57,10 +57,8 @@ from topa.round import status as round_status
 HIR = 'class Operator:\n    def kernel(self, x):\n        return tf.schedule((x,), op=T.cuda.sm90.Wgmma(n=16))\n'
 PAGE = Path(__file__).parent / "fixtures" / "Perf-Tracker-2026-11-06.md"
 PAGE_URL = "https://github.com/tile-ai/TileOPs/wiki/Perf-Tracker-2026-11-06"
-# An HBM bandwidth of one byte per microsecond: a row's DRAM floor in microseconds is its byte count.
-BANDWIDTH = 1e6
-CASE = {"op": "AFwdOp", "case_id": "llama-float16", "status": "measured", "us": 2.0, "timing": "cupti",
-        "l2_flush": "f", "bytes": 4800, "comparators": {}}
+CASE = {"op": "AFwdOp", "case_id": "llama-float16", "status": "measured", "time_us": 2.0, "timing": "cupti",
+        "l2_flush": "f", "dram_floor_us": 1.0, "comparators": {}}
 
 
 def defaults(**changes) -> config.Config:
@@ -187,11 +185,11 @@ class GateTests(unittest.TestCase):
 
     def measure(self, *names: str, floor: float = 1) -> None:
         """One measurement of the cases *names*, each with a DRAM floor of *floor* us."""
-        cases = [{"op": name.split(" ")[0], "case_id": name.split(" ", 1)[1], "status": "measured", "us": 1.0,
-                 "timing": "cupti", "l2_flush": "f", "bytes": 1, "comparators": {}} for name in names]
+        cases = [{"op": name.split(" ")[0], "case_id": name.split(" ", 1)[1], "status": "measured", "time_us": 1.0,
+                 "timing": "cupti", "l2_flush": "f", "dram_floor_us": floor, "comparators": {}} for name in names]
         (self.round / measure.RECORDS).write_text(json.dumps({
             "timestamp": "2026-11-22T00:00:00+00:00", "title": "t", "commit": "c" * 40, "base": False, "xml": "x",
-            "gpu": None, "busy_card": False, "target": "t", "hbm_bandwidth": BANDWIDTH / floor, "cases": cases}) + "\n")
+            "gpu": None, "busy_card": False, "target": "t", "cases": cases}) + "\n")
 
     def write_provenance(self) -> None:
         (self.round / "provenance.json").write_text(json.dumps(self.provenance))
@@ -566,7 +564,7 @@ class GateTests(unittest.TestCase):
             "floor lacks the rows behind AFwdOp w2": lambda: setattr(self, "workloads", ("AFwdOp 1", "AFwdOp w2")),
             "states DRAM floor 1.00; `topa round measure` gives 2.000": lambda: (
                 (self.round / measure.RECORDS).write_text(
-                    (self.round / measure.RECORDS).read_text().replace('"bytes": 1', '"bytes": 2'))),
+                    (self.round / measure.RECORDS).read_text().replace('"dram_floor_us": 1', '"dram_floor_us": 2'))),
             "row 'AFwdOp 1' has no measured byte count": lambda: (self.round / measure.RECORDS).unlink(),
             "states DRAM floor 1.009": lambda: self.edit(
                 "pr-comments.md", lambda t: t.replace("| AFwdOp 1 | 1 | 1 | 1.00 | 1 | 1 | 1 |", "| AFwdOp 1 | 1 | 1 | 1.009 | 1 | 1 | 1 |")),
@@ -1330,26 +1328,27 @@ class MeasureTests(unittest.TestCase):
     def test_the_xml_gives_each_case_of_the_listed_nodes_its_status_times_and_comparators(self) -> None:
         path = self.root / "b.xml"
         path.write_text(BENCH_XML)
-        cases = measure.read_xml(path, NODES)
-        self.assertEqual([(c["case_id"], c["status"], c["us"]) for c in cases],
+        cases = measure.read_xml(path, NODES, 4.8e9)
+        self.assertEqual([(c["case_id"], c["status"], c["time_us"]) for c in cases],
                          [("llama-float16", "measured", 2.0), ("qwen-bfloat16", "unavailable", None),
                           ("broken-float32", "failed", None)])
-        self.assertEqual(cases[0]["comparators"], {"quack": {"us": 3.0, "timing": "cupti", "l2_flush": None,
+        self.assertEqual(cases[0]["comparators"], {"quack": {"time_us": 3.0, "timing": "cupti", "l2_flush": None,
                                                              "no_ratio": True, "unverified": "noncomparable: adds the bias"}})
-        self.assertEqual((cases[0]["bytes"], cases[0]["l2_flush"]), (4800, "triton-read-2x-l2-held"))
+        # 4800 bytes at 4.8e9 bytes a second.
+        self.assertEqual((cases[0]["dram_floor_us"], cases[0]["l2_flush"]), (1.0, "triton-read-2x-l2-held"))
+        self.assertEqual([c["dram_floor_us"] for c in cases[1:]], [None, None])
         # Milliseconds to microseconds keeps the XML's digits: 0.0117435 * 1000 is 11.743500000000001 in floats.
         self.assertEqual(measure._us("0.0117435"), 11.7435)
-        one = measure.read_xml(path, {"benchmarks/ops/bench_a.py::test_a_bench[qwen-bfloat16]": "AFwdOp"})
+        one = measure.read_xml(path, {"benchmarks/ops/bench_a.py::test_a_bench[qwen-bfloat16]": "AFwdOp"}, 4.8e9)
         self.assertEqual([r["case_id"] for r in one], ["qwen-bfloat16"])
         with self.assertRaisesRegex(SystemExit, "measures OtherFwdOp, but `bench` lists it under AFwdOp"):
-            measure.read_xml(path, {**NODES, "benchmarks/ops/bench_a.py::test_other_bench": "AFwdOp"})
+            measure.read_xml(path, {**NODES, "benchmarks/ops/bench_a.py::test_other_bench": "AFwdOp"}, 4.8e9)
 
-    def test_a_case_s_floor_is_its_first_measured_byte_count_over_the_bandwidth(self) -> None:
-        def record(bandwidth, *cases):
-            return {"hbm_bandwidth": bandwidth,
-                    "cases": [{"op": "AFwdOp", "case_id": c, "status": s, "bytes": b} for c, s, b in cases]}
-        found = [record(2e6, ("a", "unavailable", None), ("b", "measured", 10)),
-                 record(4e6, ("a", "measured", 4), ("b", "measured", 20))]
+    def test_a_case_s_floor_is_the_floor_of_its_first_measurement(self) -> None:
+        def record(*cases):
+            return {"cases": [{"op": "AFwdOp", "case_id": c, "status": s, "dram_floor_us": f} for c, s, f in cases]}
+        found = [record(("a", "unavailable", None), ("b", "measured", 5.0)),
+                 record(("a", "measured", 1.0), ("b", "measured", 9.0))]
         self.assertEqual(measure.floors(found), {"AFwdOp b": 5.0, "AFwdOp a": 1.0})
         self.assertEqual(measure.names(found), ("AFwdOp a", "AFwdOp b"))
 
@@ -1461,29 +1460,29 @@ class RecordTests(unittest.TestCase):
     @staticmethod
     def record(base: bool, ts: str, cases: str = "cases") -> dict:
         return {"timestamp": ts, "title": "one vector per thread", "commit": "c" * 40, "base": base, "xml": "x",
-                "gpu": "NVIDIA H200", "busy_card": False, "target": "t", "hbm_bandwidth": 4.8e9, cases: [CASE]}
+                "gpu": "NVIDIA H200", "busy_card": False, "target": "t", cases: [CASE]}
 
     def export(self) -> dict:
         return trace.export(self.dir, ledger.rounds()["afwd-r1"], self.dir / "session")
 
     def test_the_trace_orders_phases_analyses_measurements_and_the_session(self) -> None:
         full = self.export()
-        self.assertEqual([full[k] for k in ("schema", "item", "op", "source", "method", "gpu", "base", "tokens")],
+        self.assertEqual([full[k] for k in ("schema", "item", "op", "source", "method", "gpu", "base_commit", "tokens")],
                          [2, "AFwdOp", "AFwdOp", {"kind": "wiki", "ref": PAGE_URL}, "foundry", "NVIDIA H200", "c" * 40, 5])
         self.assertFalse({"refs", "ops"} & set(full))
         kinds = [e["type"] for e in full["entries"]]
         self.assertEqual(kinds[0], "measure")
         self.assertEqual(kinds[-1], "measure")
         self.assertEqual(Counter(kinds), Counter({"phase": 2, "foundry": 2, "measure": 2, "think": 2, "tool": 2}))
-        # A measurement carries what the DRAM floor needs, and names its cases by case id alone: the trace holds one op.
+        # A measurement says whether it timed the base, and names its cases by case id alone: the trace holds one op.
         first = full["entries"][0]
-        self.assertEqual((first["base"], first["hbm_bandwidth"], first["title"]), (True, 4.8e9, "one vector per thread"))
+        self.assertEqual((first["base"], first["title"]), (True, "one vector per thread"))
         self.assertEqual(first["cases"], [{k: v for k, v in CASE.items() if k != "op"}])
         floor = next(e for e in full["entries"] if e["type"] == "foundry" and e["kind"] == "floor")
-        self.assertEqual((floor["case_id"], floor["ideal_ns"], floor["bound_by"], floor["timestamp_source"]),
-                         ("llama-float16", 44035, "memory", "report-file"))
-        self.assertIn({"ideal_ns": 7, "bound_by": "compute"},
-                      [{k: e[k] for k in ("ideal_ns", "bound_by")} for e in full["entries"] if e.get("kind") == "reference"])
+        self.assertEqual((floor["case_id"], floor["ideal_us"], floor["bound_by"]),
+                         ("llama-float16", 44.035, "memory"))
+        self.assertIn({"ideal_us": 0.007, "bound_by": "compute"},
+                      [{k: e[k] for k in ("ideal_us", "bound_by")} for e in full["entries"] if e.get("kind") == "reference"])
 
     def test_a_round_on_an_issue_is_the_issue_s_item_and_takes_its_op_from_bench(self) -> None:
         del self.meta["op"], self.meta["wiki"]
@@ -1509,7 +1508,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual({e["type"] for e in published["entries"]}, {"phase", "foundry", "measure"})
         self.assertFalse(any({"command", "reason"} & set(e) for e in published["entries"]))
         self.assertEqual({e["title"] for e in published["entries"] if e["type"] == "measure"}, {"one vector per thread"})
-        self.assertEqual(published["activity"], {"think_n": 2, "tool_n": 2, "tokens": 5})
+        self.assertEqual(published["activity"], {"think_count": 2, "tool_count": 2, "tokens": 5})
         self.assertNotIn("tokens", published)
         self.assertEqual({k: published[k] for k in ("schema", "round", "item", "op", "pr")},
                          {k: full[k] for k in ("schema", "round", "item", "op", "pr")})
@@ -1534,7 +1533,7 @@ class SchemaTests(unittest.TestCase):
             "title": {**record, "title": ""},
             "timestamp": {**record, "timestamp": "2100-01-01T00:00:00"},
             "rows": {**record, "rows": []},
-            "cases.0: .*a measured case has `us`": {**record, "cases": [{**CASE, "us": None}]},
+            "cases.0: .*a measured case has `time_us`": {**record, "cases": [{**CASE, "time_us": None}]},
             "cases.0.status": {**record, "cases": [{**CASE, "status": "fast"}]},
             "cases.0.op": {**record, "cases": [{k: v for k, v in CASE.items() if k != "op"}]},
         }.items():

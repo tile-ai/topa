@@ -5,12 +5,12 @@
       "additionalProperties": false,
       "description": "What a published trace leaves out, counted.",
       "properties": {
-        "think_n": {
-          "title": "Think N",
+        "think_count": {
+          "title": "Think Count",
           "type": "integer"
         },
-        "tool_n": {
-          "title": "Tool N",
+        "tool_count": {
+          "title": "Tool Count",
           "type": "integer"
         },
         "tokens": {
@@ -26,8 +26,8 @@
         }
       },
       "required": [
-        "think_n",
-        "tool_n",
+        "think_count",
+        "tool_count",
         "tokens"
       ],
       "title": "Activity",
@@ -35,7 +35,7 @@
     },
     "Case": {
       "additionalProperties": false,
-      "description": "One benchmark case in one measurement; only a measured case has a time.",
+      "description": "One benchmark case in one measurement; only a measured case has a time.\n\nEvery time is in microseconds. The DRAM floor is the least time the case's memory traffic takes\non the measured hardware: the bytes the benchmark counts, over the hardware's HBM bandwidth.",
       "properties": {
         "case_id": {
           "title": "Case Id",
@@ -51,7 +51,7 @@
           "title": "Status",
           "type": "string"
         },
-        "us": {
+        "time_us": {
           "anyOf": [
             {
               "type": "number"
@@ -60,7 +60,7 @@
               "type": "null"
             }
           ],
-          "title": "Us"
+          "title": "Time Us"
         },
         "timing": {
           "anyOf": [
@@ -84,16 +84,16 @@
           ],
           "title": "L2 Flush"
         },
-        "bytes": {
+        "dram_floor_us": {
           "anyOf": [
             {
-              "type": "integer"
+              "type": "number"
             },
             {
               "type": "null"
             }
           ],
-          "title": "Bytes"
+          "title": "Dram Floor Us"
         },
         "comparators": {
           "additionalProperties": {
@@ -106,10 +106,10 @@
       "required": [
         "case_id",
         "status",
-        "us",
+        "time_us",
         "timing",
         "l2_flush",
-        "bytes",
+        "dram_floor_us",
         "comparators"
       ],
       "title": "Case",
@@ -119,8 +119,8 @@
       "additionalProperties": false,
       "description": "Another implementation's time on a case, taken in the same benchmark run.",
       "properties": {
-        "us": {
-          "title": "Us",
+        "time_us": {
+          "title": "Time Us",
           "type": "number"
         },
         "timing": {
@@ -162,7 +162,7 @@
         }
       },
       "required": [
-        "us",
+        "time_us",
         "timing",
         "l2_flush",
         "no_ratio",
@@ -173,7 +173,7 @@
     },
     "Measure": {
       "additionalProperties": false,
-      "description": "A measurement in a trace; the DRAM floor of a case is its `bytes` over `hbm_bandwidth`.",
+      "description": "A measurement in a trace; `base` says that it timed the round's base commit.",
       "properties": {
         "timestamp": {
           "format": "date-time",
@@ -202,10 +202,6 @@
           "title": "Busy Card",
           "type": "boolean"
         },
-        "hbm_bandwidth": {
-          "title": "Hbm Bandwidth",
-          "type": "number"
-        },
         "cases": {
           "items": {
             "$ref": "#/$defs/Case"
@@ -221,7 +217,6 @@
         "commit",
         "base",
         "busy_card",
-        "hbm_bandwidth",
         "cases"
       ],
       "title": "Measure",
@@ -229,7 +224,7 @@
     },
     "PublishedFoundry": {
       "additionalProperties": false,
-      "description": "A TileFoundry analysis: the reference check, or the floor of one case.",
+      "description": "A TileFoundry analysis: the reference check, or the floor of one case.\n\nIts timestamp is when its report file was last written, since an analysis is not an event of the ledger.",
       "properties": {
         "timestamp": {
           "format": "date-time",
@@ -260,7 +255,7 @@
           ],
           "title": "Case Id"
         },
-        "ideal_ns": {
+        "ideal_us": {
           "anyOf": [
             {
               "type": "number"
@@ -269,7 +264,7 @@
               "type": "null"
             }
           ],
-          "title": "Ideal Ns"
+          "title": "Ideal Us"
         },
         "bound_by": {
           "anyOf": [
@@ -281,11 +276,6 @@
             }
           ],
           "title": "Bound By"
-        },
-        "timestamp_source": {
-          "const": "report-file",
-          "title": "Timestamp Source",
-          "type": "string"
         }
       },
       "required": [
@@ -293,9 +283,8 @@
         "type",
         "kind",
         "case_id",
-        "ideal_ns",
-        "bound_by",
-        "timestamp_source"
+        "ideal_us",
+        "bound_by"
       ],
       "title": "PublishedFoundry",
       "type": "object"
@@ -426,7 +415,7 @@
       ],
       "title": "Gpu"
     },
-    "base": {
+    "base_commit": {
       "anyOf": [
         {
           "type": "string"
@@ -435,7 +424,7 @@
           "type": "null"
         }
       ],
-      "title": "Base"
+      "title": "Base Commit"
     },
     "pr": {
       "anyOf": [
@@ -487,7 +476,7 @@
     "model",
     "effort",
     "gpu",
-    "base",
+    "base_commit",
     "pr",
     "activity",
     "entries"
