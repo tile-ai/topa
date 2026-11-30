@@ -79,14 +79,11 @@ def read_xml(path: Path, nodes: dict[str, str], bandwidth: float) -> list[dict[s
         for key, value in props.items():
             tag = key.removesuffix("_device_busy_ms")
             if key.endswith("_device_busy_ms") and tag not in NOT_COMPARATORS and _number(value):
-                comparators[tag] = {"time_us": _us(value), "timing": props.get(f"{tag}_timing"),
-                                    "l2_flush": props.get(f"{tag}_l2_flush"),
-                                    "no_ratio": props.get(f"{tag}_no_ratio") == "True",
+                comparators[tag] = {"time_us": _us(value), "no_ratio": props.get(f"{tag}_no_ratio") == "True",
                                     "unverified": props.get(f"{tag}_unverified") or None}
         bytes_ = _number(props.get("tileops_bytes"))
         cases.append({"op": op, "case_id": test.partition("[")[2].removesuffix("]") or test, "status": status,
                       "time_us": _us(props["tileops_device_busy_ms"]) if status == "measured" else None,
-                      "timing": props.get("tileops_timing"), "l2_flush": props.get("tileops_l2_flush"),
                       "dram_floor_us": bytes_ / bandwidth * 1e6 if bytes_ else None, "comparators": comparators})
     return cases
 
@@ -193,7 +190,7 @@ def run(meta: dict[str, Any], round_dir: Path, ops: set[str], title: str, target
         "timestamp": datetime.datetime.now(datetime.timezone.utc).astimezone().isoformat(timespec="seconds"),
         "title": " ".join(title.split()), "commit": commit, "base": base,
         "xml": str(xml.relative_to(round_dir)), "gpu": output[-1] if output else None,
-        "busy_card": busy.exists(), "target": target, "cases": cases})
+        "busy_card": busy.exists(), "cases": cases})
     with (round_dir / RECORDS).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record) + "\n")
     return record

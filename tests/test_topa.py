@@ -57,8 +57,8 @@ from topa.round import status as round_status
 HIR = 'class Operator:\n    def kernel(self, x):\n        return tf.schedule((x,), op=T.cuda.sm90.Wgmma(n=16))\n'
 PAGE = Path(__file__).parent / "fixtures" / "Perf-Tracker-2026-11-06.md"
 PAGE_URL = "https://github.com/tile-ai/TileOPs/wiki/Perf-Tracker-2026-11-06"
-CASE = {"op": "AFwdOp", "case_id": "llama-float16", "status": "measured", "time_us": 2.0, "timing": "cupti",
-        "l2_flush": "f", "dram_floor_us": 1.0, "comparators": {}}
+CASE = {"op": "AFwdOp", "case_id": "llama-float16", "status": "measured", "time_us": 2.0,
+        "dram_floor_us": 1.0, "comparators": {}}
 
 
 def defaults(**changes) -> config.Config:
@@ -186,10 +186,10 @@ class GateTests(unittest.TestCase):
     def measure(self, *names: str, floor: float = 1) -> None:
         """One measurement of the cases *names*, each with a DRAM floor of *floor* us."""
         cases = [{"op": name.split(" ")[0], "case_id": name.split(" ", 1)[1], "status": "measured", "time_us": 1.0,
-                 "timing": "cupti", "l2_flush": "f", "dram_floor_us": floor, "comparators": {}} for name in names]
+                 "dram_floor_us": floor, "comparators": {}} for name in names]
         (self.round / measure.RECORDS).write_text(json.dumps({
             "timestamp": "2026-11-22T00:00:00+00:00", "title": "t", "commit": "c" * 40, "base": False, "xml": "x",
-            "gpu": None, "busy_card": False, "target": "t", "cases": cases}) + "\n")
+            "gpu": None, "busy_card": False, "cases": cases}) + "\n")
 
     def write_provenance(self) -> None:
         (self.round / "provenance.json").write_text(json.dumps(self.provenance))
@@ -1332,10 +1332,10 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual([(c["case_id"], c["status"], c["time_us"]) for c in cases],
                          [("llama-float16", "measured", 2.0), ("qwen-bfloat16", "unavailable", None),
                           ("broken-float32", "failed", None)])
-        self.assertEqual(cases[0]["comparators"], {"quack": {"time_us": 3.0, "timing": "cupti", "l2_flush": None,
-                                                             "no_ratio": True, "unverified": "noncomparable: adds the bias"}})
+        self.assertEqual(cases[0]["comparators"], {"quack": {"time_us": 3.0, "no_ratio": True,
+                                                             "unverified": "noncomparable: adds the bias"}})
         # 4800 bytes at 4.8e9 bytes a second.
-        self.assertEqual((cases[0]["dram_floor_us"], cases[0]["l2_flush"]), (1.0, "triton-read-2x-l2-held"))
+        self.assertEqual(cases[0]["dram_floor_us"], 1.0)
         self.assertEqual([c["dram_floor_us"] for c in cases[1:]], [None, None])
         # Milliseconds to microseconds keeps the XML's digits: 0.0117435 * 1000 is 11.743500000000001 in floats.
         self.assertEqual(measure._us("0.0117435"), 11.7435)
@@ -1460,15 +1460,15 @@ class RecordTests(unittest.TestCase):
     @staticmethod
     def record(base: bool, ts: str, cases: str = "cases") -> dict:
         return {"timestamp": ts, "title": "one vector per thread", "commit": "c" * 40, "base": base, "xml": "x",
-                "gpu": "NVIDIA H200", "busy_card": False, "target": "t", cases: [CASE]}
+                "gpu": "NVIDIA H200", "busy_card": False, cases: [CASE]}
 
     def export(self) -> dict:
         return trace.export(self.dir, ledger.rounds()["afwd-r1"], self.dir / "session")
 
     def test_the_trace_orders_phases_analyses_measurements_and_the_session(self) -> None:
         full = self.export()
-        self.assertEqual([full[k] for k in ("schema", "item", "op", "source", "method", "gpu", "base_commit", "tokens")],
-                         [2, "AFwdOp", "AFwdOp", {"kind": "wiki", "ref": PAGE_URL}, "foundry", "NVIDIA H200", "c" * 40, 5])
+        self.assertEqual([full[k] for k in ("schema", "op", "source", "method", "gpu", "base_commit", "tokens")],
+                         [2, "AFwdOp", PAGE_URL, "foundry", "NVIDIA H200", "c" * 40, 5])
         self.assertFalse({"refs", "ops"} & set(full))
         kinds = [e["type"] for e in full["entries"]]
         self.assertEqual(kinds[0], "measure")
@@ -1484,13 +1484,12 @@ class RecordTests(unittest.TestCase):
         self.assertIn({"ideal_us": 0.007, "bound_by": "compute"},
                       [{k: e[k] for k in ("ideal_us", "bound_by")} for e in full["entries"] if e.get("kind") == "reference"])
 
-    def test_a_round_on_an_issue_is_the_issue_s_item_and_takes_its_op_from_bench(self) -> None:
+    def test_a_round_on_an_issue_has_the_issue_as_its_source_and_takes_its_op_from_bench(self) -> None:
         del self.meta["op"], self.meta["wiki"]
         (self.dir / "round.json").write_text(json.dumps({**self.meta, "issue": 7, "issue_url": "https://x/issues/7"}))
         (self.dir / "provenance.json").write_text(json.dumps({"bench": {"AFwdOp": ["b.py::test_a"]}}))
         full = self.export()
-        self.assertEqual((full["item"], full["op"], full["source"]),
-                         (7, "AFwdOp", {"kind": "issue", "ref": "https://x/issues/7"}))
+        self.assertEqual((full["op"], full["source"]), ("AFwdOp", "https://x/issues/7"))
 
     def test_a_trace_holds_one_op(self) -> None:
         (self.dir / "round.json").write_text(json.dumps({**self.meta, "kind": "extend", "ops": ["BFwdOp"]}))
@@ -1502,16 +1501,15 @@ class RecordTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"measures\.jsonl: not a Measurement record:\n(.|\n)*rows: Extra inputs"):
             self.export()
 
-    def test_publishing_drops_the_session_and_the_agent_s_reasons_and_commands(self) -> None:
+    def test_publishing_keeps_the_phases_and_measurements_and_counts_the_session(self) -> None:
         full = self.export()
         published = trace.publish(full)
-        self.assertEqual({e["type"] for e in published["entries"]}, {"phase", "foundry", "measure"})
+        self.assertEqual({e["type"] for e in published["entries"]}, {"phase", "measure"})
         self.assertFalse(any({"command", "reason"} & set(e) for e in published["entries"]))
         self.assertEqual({e["title"] for e in published["entries"] if e["type"] == "measure"}, {"one vector per thread"})
-        self.assertEqual(published["activity"], {"think_count": 2, "tool_count": 2, "tokens": 5})
-        self.assertNotIn("tokens", published)
-        self.assertEqual({k: published[k] for k in ("schema", "round", "item", "op", "pr")},
-                         {k: full[k] for k in ("schema", "round", "item", "op", "pr")})
+        self.assertEqual((published["think_count"], published["tool_count"], published["tokens"]), (2, 2, 5))
+        self.assertEqual({k: published[k] for k in ("schema", "round", "op", "pr")},
+                         {k: full[k] for k in ("schema", "round", "op", "pr")})
         # Publishing reads a trace file, so it refuses what is not a full trace.
         with self.assertRaisesRegex(SystemExit, "not a Trace record"):
             trace.publish(published)

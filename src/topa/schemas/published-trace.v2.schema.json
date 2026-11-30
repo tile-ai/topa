@@ -1,38 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
-    "Activity": {
-      "additionalProperties": false,
-      "description": "What a published trace leaves out, counted.",
-      "properties": {
-        "think_count": {
-          "title": "Think Count",
-          "type": "integer"
-        },
-        "tool_count": {
-          "title": "Tool Count",
-          "type": "integer"
-        },
-        "tokens": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Tokens"
-        }
-      },
-      "required": [
-        "think_count",
-        "tool_count",
-        "tokens"
-      ],
-      "title": "Activity",
-      "type": "object"
-    },
     "Case": {
       "additionalProperties": false,
       "description": "One benchmark case in one measurement; only a measured case has a time.\n\nEvery time is in microseconds. The DRAM floor is the least time the case's memory traffic takes\non the measured hardware: the bytes the benchmark counts, over the hardware's HBM bandwidth.",
@@ -62,28 +30,6 @@
           ],
           "title": "Time Us"
         },
-        "timing": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Timing"
-        },
-        "l2_flush": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "L2 Flush"
-        },
         "dram_floor_us": {
           "anyOf": [
             {
@@ -107,8 +53,6 @@
         "case_id",
         "status",
         "time_us",
-        "timing",
-        "l2_flush",
         "dram_floor_us",
         "comparators"
       ],
@@ -122,28 +66,6 @@
         "time_us": {
           "title": "Time Us",
           "type": "number"
-        },
-        "timing": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Timing"
-        },
-        "l2_flush": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "L2 Flush"
         },
         "no_ratio": {
           "title": "No Ratio",
@@ -163,8 +85,6 @@
       },
       "required": [
         "time_us",
-        "timing",
-        "l2_flush",
         "no_ratio",
         "unverified"
       ],
@@ -222,73 +142,6 @@
       "title": "Measure",
       "type": "object"
     },
-    "PublishedFoundry": {
-      "additionalProperties": false,
-      "description": "A TileFoundry analysis: the reference check, or the floor of one case.\n\nIts timestamp is when its report file was last written, since an analysis is not an event of the ledger.",
-      "properties": {
-        "timestamp": {
-          "format": "date-time",
-          "title": "Timestamp",
-          "type": "string"
-        },
-        "type": {
-          "const": "foundry",
-          "title": "Type",
-          "type": "string"
-        },
-        "kind": {
-          "enum": [
-            "reference",
-            "floor"
-          ],
-          "title": "Kind",
-          "type": "string"
-        },
-        "case_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Case Id"
-        },
-        "ideal_us": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Ideal Us"
-        },
-        "bound_by": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Bound By"
-        }
-      },
-      "required": [
-        "timestamp",
-        "type",
-        "kind",
-        "case_id",
-        "ideal_us",
-        "bound_by"
-      ],
-      "title": "PublishedFoundry",
-      "type": "object"
-    },
     "PublishedPhase": {
       "additionalProperties": false,
       "properties": {
@@ -314,42 +167,10 @@
       ],
       "title": "PublishedPhase",
       "type": "object"
-    },
-    "Source": {
-      "additionalProperties": false,
-      "description": "Where the round's task came from; `ref` is the wiki page's or the issue's URL.",
-      "properties": {
-        "kind": {
-          "enum": [
-            "wiki",
-            "issue",
-            "none"
-          ],
-          "title": "Kind",
-          "type": "string"
-        },
-        "ref": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Ref"
-        }
-      },
-      "required": [
-        "kind",
-        "ref"
-      ],
-      "title": "Source",
-      "type": "object"
     }
   },
   "additionalProperties": false,
-  "description": "What leaves the machine: no session, and none of the agent's text except a measurement's title.",
+  "description": "What leaves the machine, for the perf dashboard: the phases and the measurements.\n\nIt holds none of the agent's text except a measurement's title, and counts the session it leaves out.",
   "properties": {
     "schema": {
       "const": 2,
@@ -360,23 +181,20 @@
       "title": "Round",
       "type": "string"
     },
-    "item": {
-      "anyOf": [
-        {
-          "type": "integer"
-        },
-        {
-          "type": "string"
-        }
-      ],
-      "title": "Item"
-    },
     "op": {
       "title": "Op",
       "type": "string"
     },
     "source": {
-      "$ref": "#/$defs/Source"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source"
     },
     "method": {
       "title": "Method",
@@ -437,14 +255,29 @@
       ],
       "title": "Pr"
     },
-    "activity": {
-      "$ref": "#/$defs/Activity"
+    "tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tokens"
+    },
+    "think_count": {
+      "title": "Think Count",
+      "type": "integer"
+    },
+    "tool_count": {
+      "title": "Tool Count",
+      "type": "integer"
     },
     "entries": {
       "items": {
         "discriminator": {
           "mapping": {
-            "foundry": "#/$defs/PublishedFoundry",
             "measure": "#/$defs/Measure",
             "phase": "#/$defs/PublishedPhase"
           },
@@ -453,9 +286,6 @@
         "oneOf": [
           {
             "$ref": "#/$defs/PublishedPhase"
-          },
-          {
-            "$ref": "#/$defs/PublishedFoundry"
           },
           {
             "$ref": "#/$defs/Measure"
@@ -469,7 +299,6 @@
   "required": [
     "schema",
     "round",
-    "item",
     "op",
     "source",
     "method",
@@ -478,7 +307,9 @@
     "gpu",
     "base_commit",
     "pr",
-    "activity",
+    "tokens",
+    "think_count",
+    "tool_count",
     "entries"
   ],
   "title": "PublishedTrace",

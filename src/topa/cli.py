@@ -295,7 +295,7 @@ def parser() -> argparse.ArgumentParser:
 
     traces = sub.add_parser("trace", help="work on a trace `topa round trace` wrote").add_subparsers(
         dest="trace_command", required=True)
-    p = traces.add_parser("publish", help="the published trace of a full trace: no session, no agent reasons or commands")
+    p = traces.add_parser("publish", help="the published trace of a full trace: its phases and measurements, with the session counted")
     p.add_argument("trace", type=Path, help="a full trace file")
     p.add_argument("-o", "--out", type=Path)
     p.set_defaults(func=_trace_publish)

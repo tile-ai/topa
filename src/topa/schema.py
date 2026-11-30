@@ -42,8 +42,6 @@ class Comparator(Record):
     """Another implementation's time on a case, taken in the same benchmark run."""
 
     time_us: float
-    timing: str | None
-    l2_flush: str | None
     no_ratio: bool
     unverified: str | None
 
@@ -58,8 +56,6 @@ class Case(Record):
     case_id: str
     status: Literal["measured", "failed", "unavailable", "skipped"]
     time_us: float | None
-    timing: str | None
-    l2_flush: str | None
     dram_floor_us: float | None
     comparators: dict[str, Comparator]
 
@@ -86,11 +82,10 @@ class Measurement(Record):
     xml: str
     gpu: str | None
     busy_card: bool
-    target: str | None
     cases: list[OpCase]
 
 
-# A published entry is the entry without what stays on the machine, so the full form extends it.
+# A published phase is the phase without what stays on the machine, so the full form extends it.
 class PublishedPhase(Record):
     timestamp: Timestamp
     type: Literal["phase"]
@@ -101,7 +96,7 @@ class Phase(PublishedPhase):
     reason: str | None
 
 
-class PublishedFoundry(Record):
+class Foundry(Record):
     """A TileFoundry analysis: the reference check, or the floor of one case.
 
     Its timestamp is when its report file was last written, since an analysis is not an event of the ledger.
@@ -111,12 +106,9 @@ class PublishedFoundry(Record):
     type: Literal["foundry"]
     kind: Literal["reference", "floor"]
     case_id: str | None
+    command: str | None
     ideal_us: float | None
     bound_by: str | None
-
-
-class Foundry(PublishedFoundry):
-    command: str | None
 
 
 class Measure(Record):
@@ -144,51 +136,40 @@ class Tool(Record):
     arg: str
 
 
-class Source(Record):
-    """Where the round's task came from; `ref` is the wiki page's or the issue's URL."""
-
-    kind: Literal["wiki", "issue", "none"]
-    ref: str | None
-
-
-class Activity(Record):
-    """What a published trace leaves out, counted."""
-
-    think_count: int
-    tool_count: int
-    tokens: int | None
-
-
 class _Head(Record):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     version: Literal[2] = Field(alias="schema")
     round: str
-    # The issue's number, or the op's name for a round from the wiki queue.
-    item: int | str
     # A trace holds one op.
     op: str
-    source: Source
+    # The URL of the wiki page or of the issue that the round's task came from.
+    source: str | None
     method: str
     model: str | None
     effort: str | None
     gpu: str | None
     base_commit: str | None
     pr: str | None
+    # The tokens the agent generated.
+    tokens: int | None
 
 
 class Trace(_Head):
     """A round's full trace: every entry in time order, the agent's session included."""
 
-    tokens: int | None
     entries: list[Annotated[Phase | Foundry | Measure | Think | Tool, Field(discriminator="type")]]
 
 
 class PublishedTrace(_Head):
-    """What leaves the machine: no session, and none of the agent's text except a measurement's title."""
+    """What leaves the machine, for the perf dashboard: the phases and the measurements.
 
-    activity: Activity
-    entries: list[Annotated[PublishedPhase | PublishedFoundry | Measure, Field(discriminator="type")]]
+    It holds none of the agent's text except a measurement's title, and counts the session it leaves out.
+    """
+
+    think_count: int
+    tool_count: int
+    entries: list[Annotated[PublishedPhase | Measure, Field(discriminator="type")]]
 
 
 # Only the published trace leaves the machine, so only it has a schema file; the classes check the rest.

@@ -4,8 +4,8 @@ The full trace, a `schema.Trace`, holds every entry: the round's phases from the
 TileFoundry analyses `provenance.json` records, the measurements of `topa round measure`, and the
 agent's thinking and tool calls from the archived session. It holds one op.
 
-The published trace, a `schema.PublishedTrace`, is made from a full trace: it keeps the phases,
-analyses and measurements, and counts what it leaves out.
+The published trace, a `schema.PublishedTrace`, is made from a full trace: it keeps the phases
+and measurements, which the perf dashboard draws, and counts the session it leaves out.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from topa import ledger, measure, schema
 from topa.gate import FOUNDRY_KINDS
 
 ROOFLINE = re.compile(r"roofline ideal-ns=(\d+) bound-by=(\w+)")
-PUBLISHED = ("phase", "foundry", "measure")
+PUBLISHED = ("phase", "measure")
 
 
 def _local(ts: float) -> str:
@@ -110,11 +110,9 @@ def export(round_dir: Path, view: dict[str, Any], transcripts: Path) -> dict[str
     entries += session
     entries.sort(key=lambda entry: _instant(entry["timestamp"]))
     start = next((r for r in found if r["base"]), None)
-    issue, wiki = meta.get("issue"), meta.get("wiki")
     return schema.checked(schema.Trace, {
-        "schema": schema.TRACE, "round": slug, "item": issue or ops[0], "op": ops[0],
-        "source": {"kind": "issue", "ref": meta.get("issue_url")} if issue else {"kind": "wiki", "ref": wiki} if wiki
-        else {"kind": "none", "ref": None},
+        "schema": schema.TRACE, "round": slug, "op": ops[0],
+        "source": meta.get("issue_url") if meta.get("issue") else meta.get("wiki"),
         "method": "foundry" if meta.get("kind") in FOUNDRY_KINDS else meta.get("kind"),
         "model": meta.get("model"), "effort": meta.get("effort"),
         "gpu": next((r["gpu"] for r in reversed(found) if r.get("gpu")), None),
@@ -126,19 +124,17 @@ def export(round_dir: Path, view: dict[str, Any], transcripts: Path) -> dict[str
 def publish(full: dict[str, Any]) -> dict[str, Any]:
     """The published trace of the full trace *full*.
 
-    It keeps the phases, analyses and measurements, and counts the session it leaves out. A phase's
-    reason and an analysis's command are the agent's own text, which can hold local paths, so they
-    go; a measurement's title stays, since it says what the measured commit changed.
+    It keeps the phases and measurements, and counts the session it leaves out. A phase's reason is
+    the agent's own text, which can hold local paths, so it goes; a measurement's title stays, since
+    it says what the measured commit changed.
     """
     trace = schema.checked(schema.Trace, full)
     entries = trace.pop("entries")
-    tokens = trace.pop("tokens")
     return schema.checked(schema.PublishedTrace, {
         **trace,
-        "activity": {"think_count": sum(e["type"] == "think" for e in entries),
-                     "tool_count": sum(e["type"] == "tool" for e in entries), "tokens": tokens},
-        "entries": [{k: v for k, v in e.items() if k not in ("reason", "command")}
-                    for e in entries if e["type"] in PUBLISHED],
+        "think_count": sum(e["type"] == "think" for e in entries),
+        "tool_count": sum(e["type"] == "tool" for e in entries),
+        "entries": [{k: v for k, v in e.items() if k != "reason"} for e in entries if e["type"] in PUBLISHED],
     })
 
 
