@@ -10,7 +10,8 @@
 | `topa round transition <state> --reason "..."` | move a TileFoundry round along its state graph (run by the agent) |
 | `topa round measure "<title>" [--base]` | time the round's benchmark nodes on HEAD or the base, record the cases in `measures.jsonl` and print their DRAM floors (run by the agent) |
 | `topa round trace <slug> [-o <file>]` | the round's phases, TileFoundry analyses, measurements and session as one full trace; a round's trace holds one op |
-| `topa trace publish <trace> [-o <file or folder>]` | the published trace of a full trace: its phases and measurements, with the session counted, for the perf dashboard; a folder takes it as `<round>-<base commit, 9 characters>.json` |
+| `topa trace clean <trace> [-o <file or folder>]` | the published trace of a full trace: its phases and measurements, with the session counted, for the perf dashboard; a folder takes it as `<round>-<base commit, 9 characters>.json` |
+| `topa trace publish <trace>` | put a full trace's round on the [Live Rounds](https://tile-ai.github.io/TileOPs.github.io/live/) page: clean the trace, commit the published trace as one file to the `traces` branch of `tile-ai/TileOPs.github.io`, then start a deploy of the site; a round that is there already is replaced |
 | `topa round say <slug> "..."` | message the round's agent |
 | `topa round status` | every round, its state, its agent and its PR |
 | `topa round log [<slug>]` | ledger events |

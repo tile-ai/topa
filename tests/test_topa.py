@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import json
@@ -22,10 +23,12 @@ from topa import (
     ledger,
     measure,
     pr,
+    publish,
     review,
     review_loop,
     schema,
     setup_cmd,
+    sh,
     states,
     trace,
     wiki,
@@ -1423,7 +1426,7 @@ class MeasureTests(unittest.TestCase):
 
 
 class RecordTests(unittest.TestCase):
-    """`topa round trace` and `topa trace publish` on a wiki queue round."""
+    """`topa round trace`, `topa trace clean` and `topa trace publish` on a wiki queue round."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -1502,33 +1505,65 @@ class RecordTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"measures\.jsonl: not a Measurement record:\n(.|\n)*rows: Extra inputs"):
             self.export()
 
-    def test_publishing_keeps_the_phases_and_measurements_and_counts_the_session(self) -> None:
+    def test_cleaning_keeps_the_phases_and_measurements_and_counts_the_session(self) -> None:
         full = self.export()
-        published = trace.publish(full)
+        published = trace.clean(full)
         self.assertEqual({e["type"] for e in published["entries"]}, {"phase", "measure"})
         self.assertFalse(any({"command", "reason"} & set(e) for e in published["entries"]))
         self.assertEqual({e["title"] for e in published["entries"] if e["type"] == "measure"}, {"one vector per thread"})
         self.assertEqual((published["think_count"], published["tool_count"], published["tokens"]), (2, 2, 5))
         self.assertEqual({k: published[k] for k in ("schema", "round", "op", "pr")},
                          {k: full[k] for k in ("schema", "round", "op", "pr")})
-        # Publishing reads a trace file, so it refuses what is not a full trace.
+        # Cleaning reads a trace file, so it refuses what is not a full trace.
         with self.assertRaisesRegex(SystemExit, "not a Trace record"):
-            trace.publish(published)
+            trace.clean(published)
         with self.assertRaisesRegex(SystemExit, "not a Trace record"):
-            trace.publish({**full, "refs": []})
+            trace.clean({**full, "refs": []})
 
     def test_a_folder_takes_the_published_trace_under_the_round_and_its_base_commit(self) -> None:
         # A round's name is unique only on its machine, so the file's name adds the base commit.
         full = self.export()
-        self.assertEqual(trace.published_name(trace.publish(full)), "afwd-r1-ccccccccc.json")
+        self.assertEqual(trace.published_name(trace.clean(full)), "afwd-r1-ccccccccc.json")
         source, out = self.dir / "trace.json", self.dir / "published"
         source.write_text(json.dumps(full))
         out.mkdir()
         with contextlib.redirect_stdout(None):
-            self.assertEqual(cli.main(["trace", "publish", str(source), "-o", str(out)]), 0)
-        self.assertEqual(json.loads((out / "afwd-r1-ccccccccc.json").read_text()), trace.publish(full))
+            self.assertEqual(cli.main(["trace", "clean", str(source), "-o", str(out)]), 0)
+        self.assertEqual(json.loads((out / "afwd-r1-ccccccccc.json").read_text()), trace.clean(full))
         with self.assertRaisesRegex(SystemExit, "afwd-r1 has no base commit, so it has no file name"):
-            trace.published_name({**trace.publish(full), "base_commit": None})
+            trace.published_name({**trace.clean(full), "base_commit": None})
+
+    def test_publishing_is_one_commit_of_the_cleaned_trace_and_then_a_deploy(self) -> None:
+        full, calls, there = self.export(), [], [False]
+        published = trace.clean(full)
+
+        def run(args, *, input=None, **kwargs):
+            calls.append((args, input))
+            if args[:2] == ["gh", "api"] and "PUT" not in args:
+                if there[0]:
+                    return "abc123"
+                raise sh.CommandError(args, 1, "gh: Not Found (HTTP 404)")
+            return "https://github.com/tile-ai/TileOPs.github.io/blob/traces/rounds/afwd-r1-ccccccccc.json"
+
+        path = "repos/tile-ai/TileOPs.github.io/contents/rounds/afwd-r1-ccccccccc.json"
+        with mock.patch("topa.sh.run", side_effect=run):
+            first = publish.publish(full)
+            there[0] = True
+            second = publish.publish(full)
+            with self.assertRaisesRegex(SystemExit, "afwd-r1 has no base commit, so the page has no name for it"):
+                publish.publish({**full, "base_commit": None})
+        self.assertEqual([args for args, _ in calls], 2 * [
+            ["gh", "api", f"{path}?ref=traces", "--jq", ".sha"],
+            ["gh", "api", "-X", "PUT", path, "--input", "-", "--jq", ".content.html_url"],
+            ["gh", "workflow", "run", "render-benchmarks.yml", "--repo", "tile-ai/TileOPs.github.io"]])
+        added, replaced = json.loads(calls[1][1]), json.loads(calls[4][1])
+        # Only the cleaned trace leaves the machine: the full trace holds the agent's session.
+        self.assertEqual(json.loads(base64.b64decode(added.pop("content"))), published)
+        self.assertEqual(added, {"message": "Add afwd-r1-ccccccccc", "branch": "traces"})
+        self.assertEqual({k: replaced[k] for k in ("message", "sha")}, {"message": "Update afwd-r1-ccccccccc", "sha": "abc123"})
+        self.assertRegex(first[0], "^added https://github.com/")
+        self.assertRegex(second[0], "^replaced https://github.com/")
+        self.assertIn("a deploy of the site started", first[1])
 
 
 class SchemaTests(unittest.TestCase):

@@ -113,18 +113,28 @@ def _round_trace(args: argparse.Namespace) -> int:
     return _write_trace(trace.export(current.dir, view, live if live.is_dir() else current.dir / "session"), args.out)
 
 
-def _trace_publish(args: argparse.Namespace) -> int:
+def _read_trace(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"{path} is not a trace: {error}") from None
+
+
+def _trace_clean(args: argparse.Namespace) -> int:
     from topa import trace
 
-    try:
-        full = json.loads(args.trace.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise SystemExit(f"{args.trace} is not a trace: {error}") from None
-    published, out = trace.publish(full), args.out
+    published, out = trace.clean(_read_trace(args.trace)), args.out
     if out and out.is_dir():
         out /= trace.published_name(published)
         print(out)
     return _write_trace(published, out)
+
+
+def _trace_publish(args: argparse.Namespace) -> int:
+    from topa import publish
+
+    print(*publish.publish(_read_trace(args.trace)), sep="\n")
+    return 0
 
 
 def _write_trace(value: dict, out: Path | None) -> int:
@@ -299,10 +309,13 @@ def parser() -> argparse.ArgumentParser:
 
     traces = sub.add_parser("trace", help="work on a trace `topa round trace` wrote").add_subparsers(
         dest="trace_command", required=True)
-    p = traces.add_parser("publish", help="the published trace of a full trace: its phases and measurements, with the session counted")
+    p = traces.add_parser("clean", help="the published trace of a full trace: its phases and measurements, with the session counted")
     p.add_argument("trace", type=Path, help="a full trace file")
     p.add_argument("-o", "--out", type=Path,
                    help="a file, or a folder, which takes the trace as `<round>-<base commit, 9 characters>.json`")
+    p.set_defaults(func=_trace_clean)
+    p = traces.add_parser("publish", help="clean a full trace and put it on the Live Rounds page of the TileOPs site")
+    p.add_argument("trace", type=Path, help="a full trace file")
     p.set_defaults(func=_trace_publish)
 
     hook = sub.add_parser("hook", help="round agent hooks").add_subparsers(dest="hook_command", required=True)

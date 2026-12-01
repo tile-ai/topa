@@ -1,4 +1,4 @@
-"""`topa round trace` and `topa trace publish`: a round's records as one time-ordered trace, read-only.
+"""`topa round trace` and `topa trace clean`: a round's records as one time-ordered trace, read-only.
 
 The full trace, a `schema.Trace`, holds every entry: the round's phases from the ledger, the
 TileFoundry analyses `provenance.json` records, the measurements of `topa round measure`, and the
@@ -121,8 +121,8 @@ def export(round_dir: Path, view: dict[str, Any], transcripts: Path) -> dict[str
     })
 
 
-def publish(full: dict[str, Any]) -> dict[str, Any]:
-    """The published trace of the full trace *full*.
+def clean(full: dict[str, Any]) -> dict[str, Any]:
+    """The published trace of the full trace *full*: the part of it that may be public.
 
     It keeps the phases and measurements, and counts the session it leaves out. A phase's reason is
     the agent's own text, which can hold local paths, so it goes; a measurement's title stays, since
