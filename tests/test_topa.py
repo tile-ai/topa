@@ -120,6 +120,12 @@ class ConfigTests(unittest.TestCase):
             self.assertTrue(config.CONFIG.is_file())
             self.assertEqual(config.load(), defaults(reviewer=None))
 
+    def test_the_newest_runner_tag_wins_by_tilelang_then_torch_then_cuda(self) -> None:
+        tags = ["cuda13.2-torch2.13-tilelang0.1.12", "cuda13.2-torch2.14-tilelang0.1.9",
+                "cuda12.8-torch2.14-tilelang0.1.16", "cuda13.2-torch2.14-tilelang0.1.16", "latest", "sha-abc"]
+        self.assertEqual(setup_cmd.newest_tag(tags), "cuda13.2-torch2.14-tilelang0.1.16")
+        self.assertIsNone(setup_cmd.newest_tag(["latest"]))
+
 
 class GateTests(unittest.TestCase):
     """One complete round passes; each listed change makes it fail."""

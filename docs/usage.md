@@ -43,7 +43,7 @@ file; a `TOPA_<NAME>` environment variable overrides one setting for one command
 | `tileops_repo` | The TileOPs checkout rounds branch from | `~/TileOPs` |
 | `tilefoundry_repo` | The TileFoundry checkout rounds read | `~/TileFoundry` |
 | `worktree_root` | Where round worktrees go | `~/TileOPs-worktrees` |
-| `runner_image` | The TileOPs runner image the agent image builds on | the TileOPs CI image |
+| `runner_image` | The TileOPs runner image the agent image builds on | the newest `cuda<x>-torch<y>-tilelang<z>` tag of `ghcr.io/tile-ai/tileops-dev`, looked up by `topa setup` |
 | `agent_image` | The tag `topa setup` builds | `topa:agent` |
 | `gpu` | The one card every round uses | topa picks the usable card with the fewest rounds |
 | `gpu_exclude` | Cards topa never uses | none |
@@ -62,7 +62,7 @@ file; a `TOPA_<NAME>` environment variable overrides one setting for one command
 A config file from an older topa fails to load until you delete its `tracker` line. Then:
 
 ```bash
-topa setup       # pulls the runner image and builds topa:agent
+topa setup       # pulls the runner image and builds topa:agent; run again when a new runner image is out
 herdr server     # keep it running in its own terminal
 ```
 

@@ -20,7 +20,8 @@ DEFAULTS: dict[str, Any] = {
     "tileops_repo": "~/TileOPs",
     "tilefoundry_repo": "~/TileFoundry",
     "worktree_root": "~/TileOPs-worktrees",
-    "runner_image": "ghcr.io/tile-ai/tileops-dev:cuda13.2-torch2.14-tilelang0.1.15",
+    # Unset: `topa setup` builds on the newest tag of RUNNER_REPO.
+    "runner_image": None,
     "agent_image": "topa:agent",
     "gpu": None,
     "gpu_exclude": [],
@@ -38,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
     "target": None,
     "max_rounds": 2,
 }
+RUNNER_REPO = "ghcr.io/tile-ai/tileops-dev"
 PATHS = {"tileops_repo", "tilefoundry_repo", "worktree_root"}
 
 
@@ -46,7 +48,7 @@ class Config:
     tileops_repo: Path
     tilefoundry_repo: Path
     worktree_root: Path
-    runner_image: str
+    runner_image: str | None
     agent_image: str
     gpu: int | None
     gpu_exclude: tuple[int, ...]

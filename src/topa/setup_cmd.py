@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
+import urllib.request
 from importlib.resources import files
 from pathlib import Path
 
@@ -35,13 +37,14 @@ def setup(config: Config) -> list[str]:
     config.ssh_key_root.chmod(0o700)
 
     sh.bootstrap_docker(config)
-    if not sh.docker_ok(config, "image", "inspect", config.runner_image):
-        sh.note(f"pulling {config.runner_image}")
-        sh.docker(config, "pull", config.runner_image, capture=False)
+    runner = config.runner_image or newest_runner_image()
+    if not sh.docker_ok(config, "image", "inspect", runner):
+        sh.note(f"pulling {runner}")
+        sh.docker(config, "pull", runner, capture=False)
     context = Path(str(files("topa") / "kit" / "container"))
-    sh.docker(config, "build", "--quiet", "--build-arg", f"BASE_IMAGE={config.runner_image}",
+    sh.docker(config, "build", "--quiet", "--build-arg", f"BASE_IMAGE={runner}",
               "--tag", config.agent_image, context)
-    done.append(f"built {config.agent_image} on {config.runner_image}")
+    done.append(f"built {config.agent_image} on {runner}")
 
     ssh_dir = Path.home() / ".ssh"
     ssh_dir.mkdir(mode=0o700, exist_ok=True)
@@ -81,3 +84,42 @@ def trust_rounds(rounds: Path) -> bool:
     os.chmod(tmp, path.stat().st_mode & 0o777 if path.exists() else 0o600)
     os.replace(tmp, path)
     return True
+
+
+RUNNER_TAG = re.compile(r"cuda(\d+(?:\.\d+)*)-torch(\d+(?:\.\d+)*)-tilelang(\d+(?:\.\d+)*)")
+
+
+def newest_tag(tags: list[str]) -> str | None:
+    """The tag with the highest TileLang, then torch, then CUDA version; other tags are skipped."""
+    def version(text: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in text.split("."))
+
+    stacks = {}
+    for tag in tags:
+        match = RUNNER_TAG.fullmatch(tag)
+        if match:
+            cuda, torch, tilelang = match.groups()
+            stacks[tag] = (version(tilelang), version(torch), version(cuda))
+    return max(stacks, key=stacks.get) if stacks else None
+
+
+def newest_runner_image() -> str:
+    """The newest tag of the TileOPs runner image, read anonymously from its registry."""
+    registry, repo = config_module.RUNNER_REPO.split("/", 1)
+    hint = f"set runner_image in {config_module.CONFIG} to a full image reference"
+    try:
+        with urllib.request.urlopen(f"https://{registry}/token?scope=repository:{repo}:pull", timeout=30) as reply:
+            token = json.load(reply)["token"]
+        tags, page = [], f"/v2/{repo}/tags/list?n=1000"
+        while page:  # the registry pages the list; each reply links the next page
+            request = urllib.request.Request(f"https://{registry}{page}", headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.urlopen(request, timeout=30) as reply:
+                tags += json.load(reply).get("tags") or []
+                link = re.match(r'<([^>]+)>;\s*rel="next"', reply.headers.get("Link", ""))
+            page = link.group(1) if link else None
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit(f"cannot list the tags of {config_module.RUNNER_REPO}: {error}; {hint}") from error
+    tag = newest_tag(tags)
+    if tag is None:
+        raise SystemExit(f"no cuda<x>-torch<y>-tilelang<z> tag in {config_module.RUNNER_REPO}; {hint}")
+    return f"{config_module.RUNNER_REPO}:{tag}"
