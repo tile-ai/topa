@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from topa import (
+    cli,
     config,
     gate,
     gpu,
@@ -1515,6 +1516,19 @@ class RecordTests(unittest.TestCase):
             trace.publish(published)
         with self.assertRaisesRegex(SystemExit, "not a Trace record"):
             trace.publish({**full, "refs": []})
+
+    def test_a_folder_takes_the_published_trace_under_the_round_and_its_base_commit(self) -> None:
+        # A round's name is unique only on its machine, so the file's name adds the base commit.
+        full = self.export()
+        self.assertEqual(trace.published_name(trace.publish(full)), "afwd-r1-ccccccccc.json")
+        source, out = self.dir / "trace.json", self.dir / "published"
+        source.write_text(json.dumps(full))
+        out.mkdir()
+        with contextlib.redirect_stdout(None):
+            self.assertEqual(cli.main(["trace", "publish", str(source), "-o", str(out)]), 0)
+        self.assertEqual(json.loads((out / "afwd-r1-ccccccccc.json").read_text()), trace.publish(full))
+        with self.assertRaisesRegex(SystemExit, "afwd-r1 has no base commit, so it has no file name"):
+            trace.published_name({**trace.publish(full), "base_commit": None})
 
 
 class SchemaTests(unittest.TestCase):

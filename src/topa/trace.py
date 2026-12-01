@@ -138,6 +138,17 @@ def publish(full: dict[str, Any]) -> dict[str, Any]:
     })
 
 
+def published_name(published: dict[str, Any]) -> str:
+    """The file name of the published trace *published*: its round, then 9 characters of its base commit.
+
+    A round's name is unique only on the machine that ran the round. The base commit tells apart
+    two machines' rounds of one name.
+    """
+    if not published["base_commit"]:
+        raise SystemExit(f"the trace of {published['round']} has no base commit, so it has no file name; give `-o` a file")
+    return f"{published['round']}-{published['base_commit'][:9]}.json"
+
+
 def _json(path: Path) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
