@@ -21,7 +21,7 @@ Run `topa` from `PATH`. State lives in `~/.topa/`:
 | to review a PR until it settles | `topa round review <PR>` |
 | what a review round is doing | `herdr pane read <pane>`; `rounds/<slug>/loop.json` and `attempts/` |
 | a round's work as one trace | `topa round trace <slug> -o <trace>`; `topa trace clean <trace> -o <folder>` keeps the phases and measurements, and names the file by the round and its base commit |
-| a round on the Live Rounds page | `topa trace publish <trace>`: it cleans the full trace, commits the result as one file to the site's `traces` branch and starts a deploy; the page shows the round in about 3 minutes |
+| a round on the Live Rounds page | `topa trace publish <trace>`: it cleans the full trace and adds the result as one file to the site's `traces` branch. With write access to the site it commits and starts a deploy, and the page shows the round in about 3 minutes. Without it, it opens a pull request from the person's fork, and the round shows after the merge and the daily deploy |
 | review findings to promote | `topa lessons` |
 | to stop the agent, keep everything | `topa round stop <slug>` |
 | to release everything | `topa round stop <slug> --rm` |

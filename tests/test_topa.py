@@ -1533,37 +1533,98 @@ class RecordTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "afwd-r1 has no base commit, so it has no file name"):
             trace.published_name({**trace.clean(full), "base_commit": None})
 
-    def test_publishing_is_one_commit_of_the_cleaned_trace_and_then_a_deploy(self) -> None:
-        full, calls, there = self.export(), [], [False]
-        published = trace.clean(full)
+    SITE = "repos/tile-ai/TileOPs.github.io"
+    FILE = "rounds/afwd-r1-ccccccccc.json"
+
+    def github(self, calls: list, *, push: bool, there: bool = False, fork: str = "tile-ai/TileOPs.github.io",
+               branch_there: bool = False, pull: str = ""):
+        """A `sh.run` that answers as GitHub does for a person who can or cannot push to the site."""
+        answers = {
+            f"{self.SITE}/contents/{self.FILE}?ref=traces": "abc123" if there else None,
+            self.SITE: "true" if push else "false",
+            "user": "me",
+            "repos/me/TileOPs.github.io": fork,
+            f"{self.SITE}/git/ref/heads/traces": "d" * 40,
+            f"{self.SITE}/pulls?state=open&head=me:publish/afwd-r1-ccccccccc": pull,
+            f"{self.SITE}/pulls": "https://github.com/tile-ai/TileOPs.github.io/pull/7",
+        }
 
         def run(args, *, input=None, **kwargs):
-            calls.append((args, input))
-            if args[:2] == ["gh", "api"] and "PUT" not in args:
-                if there[0]:
-                    return "abc123"
+            calls.append((args, input and json.loads(input)))
+            if args[:2] != ["gh", "api"]:
+                return ""
+            if "PUT" in args:
+                return "https://github.com/x/blob/y/" + self.FILE
+            if "POST" in args and args[4].endswith("/git/refs"):
+                if branch_there:
+                    raise sh.CommandError(args, 1, "gh: Reference already exists (HTTP 422)")
+                return ""
+            if "PATCH" in args:
+                return ""
+            answer = answers[args[4] if args[2] == "-X" else args[2]]
+            if answer is None:
                 raise sh.CommandError(args, 1, "gh: Not Found (HTTP 404)")
-            return "https://github.com/tile-ai/TileOPs.github.io/blob/traces/rounds/afwd-r1-ccccccccc.json"
+            return answer
 
-        path = "repos/tile-ai/TileOPs.github.io/contents/rounds/afwd-r1-ccccccccc.json"
-        with mock.patch("topa.sh.run", side_effect=run):
+        return mock.patch("topa.sh.run", side_effect=run)
+
+    def test_a_person_who_can_push_commits_the_cleaned_trace_and_starts_a_deploy(self) -> None:
+        full, calls = self.export(), []
+        with self.github(calls, push=True):
             first = publish.publish(full)
-            there[0] = True
+        with self.github(calls, push=True, there=True):
             second = publish.publish(full)
             with self.assertRaisesRegex(SystemExit, "afwd-r1 has no base commit, so the page has no name for it"):
                 publish.publish({**full, "base_commit": None})
         self.assertEqual([args for args, _ in calls], 2 * [
-            ["gh", "api", f"{path}?ref=traces", "--jq", ".sha"],
-            ["gh", "api", "-X", "PUT", path, "--input", "-", "--jq", ".content.html_url"],
+            ["gh", "api", f"{self.SITE}/contents/{self.FILE}?ref=traces", "--jq", ".sha"],
+            ["gh", "api", self.SITE, "--jq", ".permissions.push"],
+            ["gh", "api", "-X", "PUT", f"{self.SITE}/contents/{self.FILE}", "--jq", ".content.html_url", "--input", "-"],
             ["gh", "workflow", "run", "render-benchmarks.yml", "--repo", "tile-ai/TileOPs.github.io"]])
-        added, replaced = json.loads(calls[1][1]), json.loads(calls[4][1])
+        added, replaced = calls[2][1], calls[6][1]
         # Only the cleaned trace leaves the machine: the full trace holds the agent's session.
-        self.assertEqual(json.loads(base64.b64decode(added.pop("content"))), published)
+        self.assertEqual(json.loads(base64.b64decode(added.pop("content"))), trace.clean(full))
         self.assertEqual(added, {"message": "Add afwd-r1-ccccccccc", "branch": "traces"})
         self.assertEqual({k: replaced[k] for k in ("message", "sha")}, {"message": "Update afwd-r1-ccccccccc", "sha": "abc123"})
         self.assertRegex(first[0], "^added https://github.com/")
         self.assertRegex(second[0], "^replaced https://github.com/")
         self.assertIn("a deploy of the site started", first[1])
+
+    def test_a_person_who_cannot_push_opens_a_pull_request_from_their_fork(self) -> None:
+        full, calls = self.export(), []
+        with self.github(calls, push=False):
+            opened = publish.publish(full)
+        sent = {args[4]: (args[3], body) for args, body in calls if args[2] == "-X"}
+        # The fork's branch starts at the site's `traces`, takes the one file, and is the head of the pull request.
+        self.assertEqual(sent["repos/me/TileOPs.github.io/git/refs"],
+                         ("POST", {"ref": "refs/heads/publish/afwd-r1-ccccccccc", "sha": "d" * 40}))
+        method, file = sent[f"repos/me/TileOPs.github.io/contents/{self.FILE}"]
+        self.assertEqual((method, file["branch"], file["message"]), ("PUT", "publish/afwd-r1-ccccccccc", "Add afwd-r1-ccccccccc"))
+        self.assertEqual(json.loads(base64.b64decode(file["content"])), trace.clean(full))
+        method, pull = sent[f"{self.SITE}/pulls"]
+        self.assertEqual({k: pull[k] for k in ("title", "head", "base")},
+                         {"title": "Add afwd-r1-ccccccccc", "head": "me:publish/afwd-r1-ccccccccc", "base": "traces"})
+        self.assertEqual(opened[0], "opened https://github.com/tile-ai/TileOPs.github.io/pull/7")
+        self.assertIn("when a maintainer merges it", opened[1])
+        # Nothing is written to the site, and no deploy starts: the daily deploy takes the round after the merge.
+        self.assertFalse(any(args[:3] == ["gh", "workflow", "run"] or
+                             (args[2] == "-X" and args[3] == "PUT" and args[4].startswith(self.SITE)) for args, _ in calls))
+
+        # A second run moves the branch it left and keeps the open pull request.
+        calls.clear()
+        with self.github(calls, push=False, branch_there=True, pull="https://github.com/tile-ai/TileOPs.github.io/pull/7"):
+            self.assertEqual(publish.publish(full)[0], "updated https://github.com/tile-ai/TileOPs.github.io/pull/7")
+        self.assertIn((["gh", "api", "-X", "PATCH", "repos/me/TileOPs.github.io/git/refs/heads/publish/afwd-r1-ccccccccc", "--input", "-"],
+                       {"sha": "d" * 40, "force": True}), calls)
+        self.assertFalse(any(args[2:5] == ["-X", "POST", f"{self.SITE}/pulls"] for args, _ in calls))
+
+        # Without a fork the command changes nothing and says how to make one.
+        for fork in (None, "someone/else"):
+            calls.clear()
+            with self.github(calls, push=False, fork=fork), \
+                    self.assertRaisesRegex(SystemExit, "me cannot write to tile-ai/TileOPs.github.io.*\n  gh repo fork tile-ai/TileOPs.github.io --clone=false"):
+                publish.publish(full)
+            self.assertFalse(any(args[2] == "-X" for args, _ in calls))
 
 
 class SchemaTests(unittest.TestCase):

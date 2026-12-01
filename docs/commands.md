@@ -11,7 +11,7 @@
 | `topa round measure "<title>" [--base]` | time the round's benchmark nodes on HEAD or the base, record the cases in `measures.jsonl` and print their DRAM floors (run by the agent) |
 | `topa round trace <slug> [-o <file>]` | the round's phases, TileFoundry analyses, measurements and session as one full trace; a round's trace holds one op |
 | `topa trace clean <trace> [-o <file or folder>]` | the published trace of a full trace: its phases and measurements, with the session counted, for the perf dashboard; a folder takes it as `<round>-<base commit, 9 characters>.json` |
-| `topa trace publish <trace>` | put a full trace's round on the [Live Rounds](https://tile-ai.github.io/TileOPs.github.io/live/) page: clean the trace, commit the published trace as one file to the `traces` branch of `tile-ai/TileOPs.github.io`, then start a deploy of the site; a round that is there already is replaced |
+| `topa trace publish <trace>` | put a full trace's round on the [Live Rounds](https://tile-ai.github.io/TileOPs.github.io/live/) page: clean the trace and add the published trace as one file to the `traces` branch of `tile-ai/TileOPs.github.io`; a round that is there already is replaced. A person who can write to that repository commits the file and starts a deploy of the site. A person who cannot gets a pull request from their fork, which a maintainer merges; the command says how to make the fork when there is none |
 | `topa round say <slug> "..."` | message the round's agent |
 | `topa round status` | every round, its state, its agent and its PR |
 | `topa round log [<slug>]` | ledger events |
