@@ -877,8 +877,8 @@ def status(config: Config, *, every: bool = False) -> list[dict[str, Any]]:
 
 
 def _project_dir(path: Path) -> Path:
-    """Where Claude Code keeps the transcripts of sessions started in *path*."""
-    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(path))
+    """The transcript folder of sessions started in *path*, named after its real path."""
+    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(path.resolve()))
 
 
 def archive_sessions(round_dir: Path) -> int:
