@@ -40,10 +40,14 @@ Apply when `association` in `pr.json` is not `OWNER`, `MEMBER` or `COLLABORATOR`
 | --- | --- | --- |
 | One copy | When five or more statements, or a call of ten or more arguments, are added: no copy differing only in names and literals exists elsewhere | a copy is added instead of a shared helper, `@T.macro` or argument tuple; cite both |
 | Existing helper | When a helper, macro or constant below the `One copy` size is added: no existing one with the same contract is importable at that site | one is; cite it |
-| Single use | When an internal helper, parameter or flag is added: calls in the repository need it and together use each option it offers | no call needs it, or an option is never used; one caller alone is fine |
-| Scope | When a module-level constant is added: more than one implementation uses it | it serves one implementation; move it to its use site or its class |
+| Single use | When an internal helper, parameter or flag is added: calls in the repository need it and together use each option it offers | no call needs it, or an option is never used |
+| Short helper | When an internal helper of three or fewer statements is added: more than two sites call it, or its call sites must agree on the value it computes | two or fewer sites call it and none must agree with another; inline it at its call sites |
+| Inlined agreement | When an internal helper or module-level constant is removed or inlined: each value its former call sites must agree on keeps one definition | two sites now hold literals that must change together; cite both |
+| Scope | When a module-level constant is added, or its value or its readers change: more than one function reads it, and its comment names the value they agree on (`docs/code-style.md`) | one function reads it; move it to a local of that function |
 | Positional order | When a parameter is added to an existing function: it is last or keyword-only | it shifts an existing positional parameter |
-| Reason in comments | When a comment or docstring is added: it carries no measured number, date, attempt history or unresolved cause, and beside a chosen value it says why the value holds | it carries one of them, or a chosen value has no reason |
+| Reason in comments | When a comment or docstring is added or changed: it carries no measured number, date, attempt history or unresolved cause, and beside a chosen value it says why the value holds | it carries one of them, or a chosen value has no reason |
+| Docstring scope | When a docstring is added or changed: it states what the code takes, returns or raises, the contract a caller relies on, and why a choice holds | a sentence restates the code, or narrates the current schedule, tuning or implementation steps |
+| Reason kept | When a comment or docstring is removed or shortened: each sentence saying why a chosen value or instruction holds stays beside that value | a reason is removed while its value stays; quote it from the base |
 
 ## PR body
 
